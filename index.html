@@ -753,6 +753,26 @@ function listaMeses(){
   s.add(hoje().slice(0, 7));
   return [...s].filter(m => m <= hoje().slice(0, 7) || D.transacoes.some(t => t.data.startsWith(m))).sort().reverse();
 }
+function inicio12m(){ return mesesAte(hoje().slice(0, 7), 12)[0] + '-01'; }
+function noPeriodo(data, p){
+  if (!p || p === 'todos') return true;
+  if (p === '12m') return data >= inicio12m() && data <= somaDias(hoje(), 1);
+  if (p.startsWith('ano:')) return data.startsWith(p.slice(4));
+  return data.startsWith(p);
+}
+function nomePeriodo(p){
+  if (!p || p === 'todos') return 'Todo o período';
+  if (p === '12m') return 'Últimos 12 meses';
+  if (p.startsWith('ano:')) return 'Ano de ' + p.slice(4);
+  return nomeMesLongo(p);
+}
+function opcoesPeriodo(sel){
+  const meses = listaMeses();
+  const anos = [...new Set(meses.map(m => m.slice(0, 4)))];
+  const o = (v, r) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${r}</option>`;
+  return `<optgroup label="Períodos">${o('todos', 'Todos os meses')}${o('12m', 'Últimos 12 meses')}${anos.map(a => o('ano:' + a, 'Ano de ' + a)).join('')}</optgroup>`
+    + `<optgroup label="Meses">${meses.map(m => o(m, nomeMesLongo(m))).join('')}</optgroup>`;
+}
 function ajustarMes(){
   if (!mesSel || !listaMeses().includes(mesSel)){
     const atual = hoje().slice(0, 7);
@@ -986,13 +1006,25 @@ function renderTransacoes(){
     <h2>Lançamentos</h2>
     <p class="sub">Troque a categoria de qualquer lançamento. Você pode criar uma regra para os próximos parecidos.</p>
     <div class="linha">
-      <select id="fMes"><option value="todos">Todos os meses</option>${listaMeses().map(m => `<option value="${m}" ${m === F.mes ? 'selected' : ''}>${nomeMesLongo(m)}</option>`).join('')}</select>
+      <select id="fMes">${opcoesPeriodo(F.mes)}</select>
       <select id="fConta"><option value="">Todas as contas</option>${D.contas.map(c => `<option value="${c.id}" ${c.id === F.conta ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>
       <select id="fCat">${opcoesCat(F.cat, 'Todas as categorias')}</select>
       <input id="fBusca" type="search" placeholder="Buscar descrição…" value="${esc(F.busca)}" style="flex:1;min-width:160px">
+      <button class="btn" onclick="exportarExcel()">Exportar para Excel</button>
     </div>
+    <details class="lancar"><summary>＋ Lançar despesa ou receita à mão</summary>
+      <p class="sub">Para gastos em dinheiro ou de contas não conectadas. Digite o valor sem sinal: a categoria define se é despesa ou receita.</p>
+      <div class="linha" style="align-items:flex-end">
+        <label>Data<input id="mData" type="date" value="${hoje()}"></label>
+        <label style="flex:1;min-width:160px">Descrição<input id="mDesc" placeholder="Ex.: feira, farmácia…"></label>
+        <label>Valor<input id="mValor" class="num" inputmode="decimal" placeholder="0,00" style="width:110px"></label>
+        <label>Conta<select id="mConta">${D.contas.map(c => `<option value="${c.id}" ${c.id === F.conta ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}<option value="__dinheiro">Dinheiro${D.contas.some(c => c.nome === 'Dinheiro') ? '' : ' (criar)'}</option></select></label>
+        <label>Categoria<select id="mCat">${opcoesCat('Mercado')}</select></label>
+        <button class="btn" onclick="lancarManual()">Lançar</button>
+      </div>
+    </details>
     <div id="listaTx"></div></div>`;
-  if (F.mes === 'todos') document.getElementById('fMes').value = 'todos';
+  document.getElementById('fMes').value = F.mes;
   document.getElementById('fMes').onchange = e => { F.mes = e.target.value; atualizaListaTx(); };
   document.getElementById('fConta').onchange = e => { F.conta = e.target.value; atualizaListaTx(); };
   document.getElementById('fCat').onchange = e => { F.cat = e.target.value; atualizaListaTx(); };
@@ -1001,7 +1033,7 @@ function renderTransacoes(){
 }
 function atualizaListaTx(){
   const b = norm(F.busca).trim();
-  const lista = D.transacoes.filter(t => (F.mes === 'todos' || t.data.startsWith(F.mes)) && (!F.conta || t.contaId === F.conta) && (!F.cat || t.categoria === F.cat) && (!b || norm(t.descricao).includes(b)))
+  const lista = D.transacoes.filter(t => noPeriodo(t.data, F.mes) && (!F.conta || t.contaId === F.conta) && (!F.cat || t.categoria === F.cat) && (!b || norm(t.descricao).includes(b)))
     .sort((x, y) => y.data.localeCompare(x.data) || x.descricao.localeCompare(y.descricao));
   const total = lista.reduce((s, t) => s + t.valor, 0);
   const LIM = 500;
@@ -1027,6 +1059,28 @@ function mudaCat(id, sel){
     reaplicarRegras(); salvar();
   }
   atualizaListaTx();
+}
+function lancarManual(){
+  const data = document.getElementById('mData').value;
+  const desc = document.getElementById('mDesc').value.trim();
+  const v = parseNum(document.getElementById('mValor').value);
+  const cat = document.getElementById('mCat').value;
+  let contaId = document.getElementById('mConta').value;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)){ alert('Escolha a data.'); return; }
+  if (!desc){ alert('Escreva uma descrição.'); return; }
+  if (v == null || !Math.abs(v)){ alert('Digite o valor.'); return; }
+  if (contaId === '__dinheiro'){
+    let c = D.contas.find(x => x.nome === 'Dinheiro');
+    if (!c){ c = {id:novoId(), nome:'Dinheiro', tipo:'corrente', instituicao:'', saldo:null, saldoData:'', origem:'manual'}; D.contas.push(c); }
+    contaId = c.id;
+  }
+  const valor = Math.round((tipoCat(cat) === 'receita' ? Math.abs(v) : -Math.abs(v)) * 100) / 100;
+  D.transacoes.push({id:'m|' + novoId(), contaId, data, descricao:desc, valor, categoria:cat, manual:true});
+  salvar();
+  if (!noPeriodo(data, F.mes)) F.mes = data.slice(0, 7);
+  F.conta = ''; F.cat = ''; F.busca = '';
+  render();
+  mostrarAviso(`Lançado: ${desc} (${fmt(valor)}).`);
 }
 function excluirTx(id){
   if (!confirm('Excluir este lançamento?' + (id.startsWith('pg|') ? '\n\nObs.: ele veio do banco e pode voltar na próxima atualização.' : ''))) return;
@@ -1251,14 +1305,159 @@ function mudaMapa(campo, valor){
 }
 async function exportarBackup(){
   const nome = 'backup-painel-financeiro-' + hoje() + '.json';
-  const blob = new Blob([JSON.stringify(D, null, 1)], {type:'application/json'});
-  const arquivo = new File([blob], nome, {type:'application/json'});
+  await salvarArquivo(new Blob([JSON.stringify(D, null, 1)], {type:'application/json'}), nome);
+}
+
+/* ---- Exportar para Excel (.xlsx gerado aqui mesmo, sem bibliotecas externas) ---- */
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+function crc32(b){
+  let t = crc32.t;
+  if (!t){ t = crc32.t = new Uint32Array(256); for (let n = 0; n < 256; n++){ let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } }
+  let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = t[(c ^ b[i]) & 255] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function zipar(arquivos){ // [{nome, texto}] -> Blob (zip sem compressão)
+  const enc = new TextEncoder(), partes = [], central = [];
+  let pos = 0;
+  for (const a of arquivos){
+    const nome = enc.encode(a.nome), dados = enc.encode(a.texto), crc = crc32(dados);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true);
+    h.setUint32(14, crc, true); h.setUint32(18, dados.length, true); h.setUint32(22, dados.length, true); h.setUint16(26, nome.length, true);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint32(16, crc, true); c.setUint32(20, dados.length, true); c.setUint32(24, dados.length, true); c.setUint16(28, nome.length, true); c.setUint32(42, pos, true);
+    partes.push(h, nome, dados); central.push(c, nome);
+    pos += 30 + nome.length + dados.length;
+  }
+  const tam = central.reduce((s, x) => s + x.byteLength, 0);
+  const f = new DataView(new ArrayBuffer(22));
+  f.setUint32(0, 0x06054b50, true); f.setUint16(8, arquivos.length, true); f.setUint16(10, arquivos.length, true); f.setUint32(12, tam, true); f.setUint32(16, pos, true);
+  return new Blob([...partes, ...central, f], {type:XLSX_MIME});
+}
+const xEsc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+function colLetra(i){ let s = ''; i++; while (i){ const r = (i - 1) % 26; s = String.fromCharCode(65 + r) + s; i = Math.floor((i - 1) / 26); } return s; }
+const serialData = iso => { const [a, m, d] = iso.split('-').map(Number); return (Date.UTC(a, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000; };
+// Estilos: 0 normal · 1 cabeçalho · 2 moeda · 3 data · 4 moeda em negrito · 5 % · 6 título · 7 texto em negrito · 8 texto cinza
+const XLSX_ESTILOS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="3"><numFmt numFmtId="164" formatCode="#,##0.00;[Red]-#,##0.00"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/><numFmt numFmtId="166" formatCode="0.0%"/></numFmts>
+<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
+<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF257DE0"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="2"><border/><border><top style="thin"><color rgb="FF999999"/></top></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="9">
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+<xf numFmtId="164" fontId="3" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/>
+<xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"/>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+// Célula: texto/número simples, ou {v, s, f} (valor, estilo, fórmula)
+function planilhaXml(aba){
+  const linhas = aba.linhas.map((ln, r) => `<row r="${r + 1}">` + ln.map((cel, c) => {
+    if (cel == null || cel === '') return '';
+    const o = typeof cel === 'object' ? cel : {v:cel};
+    const ref = colLetra(c) + (r + 1), s = o.s ? ` s="${o.s}"` : '';
+    if (o.f) return `<c r="${ref}"${s}><f>${xEsc(o.f)}</f>${typeof o.v === 'number' ? `<v>${o.v}</v>` : ''}</c>`;
+    if (typeof o.v === 'number') return `<c r="${ref}"${s}><v>${Math.round(o.v * 100) / 100}</v></c>`;
+    return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xEsc(o.v)}</t></is></c>`;
+  }).join('') + '</row>').join('');
+  const fixa = aba.fixar ? `<sheetViews><sheetView workbookViewId="0"${aba.tab ? ' tabSelected="1"' : ''}><pane ySplit="${aba.fixar}" topLeftCell="A${aba.fixar + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` : '';
+  const cols = `<cols>${aba.larguras.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`;
+  const filtro = aba.filtro ? `<autoFilter ref="${aba.filtro}"/>` : '';
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${fixa}${cols}<sheetData>${linhas}</sheetData>${filtro}</worksheet>`;
+}
+function montarXlsx(abas){
+  const n = abas.length;
+  return zipar([
+    {nome:'[Content_Types].xml', texto:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${abas.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`},
+    {nome:'_rels/.rels', texto:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`},
+    {nome:'xl/workbook.xml', texto:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${abas.map((a, i) => `<sheet name="${xEsc(a.nome)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>${abas.some(a => a.filtro) ? `<definedNames>${abas.map((a, i) => a.filtro ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${xEsc(a.nome)}'!$${a.filtro.replace(':', ':$').replace(/([A-Z]+)(\d+)/g, '$1$$$2')}</definedName>` : '').join('')}</definedNames>` : ''}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`},
+    {nome:'xl/_rels/workbook.xml.rels', texto:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${abas.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${n + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`},
+    {nome:'xl/styles.xml', texto:XLSX_ESTILOS},
+    ...abas.map((a, i) => ({nome:`xl/worksheets/sheet${i + 1}.xml`, texto:planilhaXml(a)}))
+  ]);
+}
+const grupoConta = c => c && c.tipo === 'cartao' ? 'credito' : 'corrente';
+async function exportarExcel(){
+  const p = F.mes || 'todos';
+  const contaTx = t => contaPorId(t.contaId);
+  const lista = D.transacoes.filter(t => noPeriodo(t.data, p) && (!F.conta || t.contaId === F.conta)).sort((a, b) => a.data.localeCompare(b.data) || a.descricao.localeCompare(b.descricao));
+  if (!lista.length){ alert('Nenhum lançamento no período escolhido (' + nomePeriodo(p) + ').'); return; }
+  const H = s => ({v:s, s:1});
+  const R = v => ({v, s:2});
+  const desp = lista.filter(t => tipoCat(t.categoria) === 'despesa');
+  const rec = lista.filter(t => tipoCat(t.categoria) === 'receita');
+  const ign = lista.filter(t => tipoCat(t.categoria) === 'ignorar');
+
+  // Resumo: despesas por categoria, separando conta corrente e cartão de crédito
+  const porCat = {};
+  for (const t of desp){ const o = porCat[t.categoria] || (porCat[t.categoria] = {corrente:0, credito:0}); o[grupoConta(contaTx(t))] -= t.valor; }
+  const cats = Object.entries(porCat).map(([nome, o]) => ({nome, ...o, total:o.corrente + o.credito})).sort((a, b) => b.total - a.total);
+  const tot = cats.reduce((s, c) => ({corrente:s.corrente + c.corrente, credito:s.credito + c.credito, total:s.total + c.total}), {corrente:0, credito:0, total:0});
+  const recTot = rec.reduce((s, t) => s + t.valor, 0);
+  const ini = 5, fim = ini + cats.length - 1, lt = fim + 1;
+  const resumo = [
+    [{v:'Despesas por categoria', s:6}],
+    [{v:`${nomePeriodo(p)}${F.conta ? ' · ' + (contaPorId(F.conta) || {}).nome : ''} · gerado em ${dataBR(hoje())}`, s:8}],
+    [{v:'Pagamentos de fatura, transferências e aplicações não entram como despesa, para não contar duas vezes.', s:8}],
+    [H('Categoria'), H('Conta corrente'), H('Cartão de crédito'), H('Total'), H('% do total')],
+    ...cats.map((c, i) => { const r = ini + i; return [c.nome, R(c.corrente), R(c.credito), {v:c.total, s:2, f:`B${r}+C${r}`}, {v:tot.total ? c.total / tot.total : 0, s:5, f:`IF($D$${lt}=0,0,D${r}/$D$${lt})`}]; }),
+    [{v:'Total de despesas', s:7}, {v:tot.corrente, s:4, f:cats.length ? `SUM(B${ini}:B${fim})` : ''}, {v:tot.credito, s:4, f:cats.length ? `SUM(C${ini}:C${fim})` : ''}, {v:tot.total, s:4, f:cats.length ? `SUM(D${ini}:D${fim})` : ''}],
+    [],
+    [{v:'Receitas no período', s:7}, '', '', {v:recTot, s:4}],
+    [{v:'Despesas no período', s:7}, '', '', {v:tot.total, s:4, f:`D${lt}`}],
+    [{v:'Sobrou (receitas − despesas)', s:7}, '', '', {v:recTot - tot.total, s:4, f:`D${lt + 2}-D${lt + 3}`}]
+  ];
+  const abas = [{nome:'Resumo', linhas:resumo, larguras:[34, 18, 18, 18, 12], fixar:4, tab:true}];
+
+  // Por mês (quando o período tem mais de um mês)
+  const meses = [...new Set(desp.map(t => t.data.slice(0, 7)))].sort();
+  if (meses.length > 1){
+    const lm = meses.map((m, i) => {
+      const dm = desp.filter(t => t.data.startsWith(m)), r = i + 2;
+      const cc = -dm.filter(t => grupoConta(contaTx(t)) === 'corrente').reduce((s, t) => s + t.valor, 0);
+      const cr = -dm.filter(t => grupoConta(contaTx(t)) === 'credito').reduce((s, t) => s + t.valor, 0);
+      const rc = rec.filter(t => t.data.startsWith(m)).reduce((s, t) => s + t.valor, 0);
+      return [nomeMesLongo(m), R(cc), R(cr), {v:cc + cr, s:2, f:`B${r}+C${r}`}, R(rc), {v:rc - cc - cr, s:2, f:`E${r}-D${r}`}];
+    });
+    const u = meses.length + 1;
+    abas.push({nome:'Por mês', linhas:[[H('Mês'), H('Despesas conta corrente'), H('Despesas cartão de crédito'), H('Total de despesas'), H('Receitas'), H('Sobrou')], ...lm,
+      [{v:'Total', s:7}, ...['B', 'C', 'D', 'E', 'F'].map(col => ({v:0, s:4, f:`SUM(${col}2:${col}${u})`}))]], larguras:[20, 22, 24, 18, 16, 16], fixar:1});
+  }
+
+  // Detalhe: conta corrente e cartão de crédito
+  const detalhe = (nome, grupo) => {
+    const tx = lista.filter(t => grupoConta(contaTx(t)) === grupo);
+    const tipoRot = {despesa:'Despesa', receita:'Receita', ignorar:'Não conta'};
+    const ln = tx.map(t => { const c = contaTx(t); return [{v:serialData(t.data), s:3}, c ? c.nome : '', t.descricao, t.categoria, tipoRot[tipoCat(t.categoria)] || '', R(t.valor)]; });
+    const u = tx.length + 1;
+    return {nome, linhas:[[H('Data'), H(grupo === 'credito' ? 'Cartão' : 'Conta'), H('Descrição'), H('Categoria'), H('Tipo'), H('Valor')], ...ln,
+      ...(tx.length ? [[], [{v:'Total de despesas (saídas)', s:7}, '', '', '', '', {v:0, s:4, f:`-SUMIF(E2:E${u},"Despesa",F2:F${u})`}]] : [])],
+      larguras:[12, 30, 46, 24, 12, 16], fixar:1, filtro:tx.length ? `A1:F${u}` : ''};
+  };
+  abas.push(detalhe('Conta corrente', 'corrente'), detalhe('Cartão de crédito', 'credito'));
+  // valores calculados das fórmulas de total do detalhe
+  for (const a of abas.slice(-2)){ const fimL = a.linhas[a.linhas.length - 1]; if (fimL[5] && fimL[5].f) fimL[5].v = -a.linhas.slice(1).filter(l => l[4] === 'Despesa').reduce((s, l) => s + l[5].v, 0); }
+  if (abas[1].nome === 'Por mês'){ const L = abas[1].linhas, fimL = L[L.length - 1]; for (let c = 1; c <= 5; c++) fimL[c].v = L.slice(1, -1).reduce((s, l) => s + l[c].v, 0); }
+
+  const nomeArq = 'financas-' + (p === 'todos' ? 'tudo' : p.replace('ano:', '').replace('12m', 'ultimos-12-meses')) + '.xlsx';
+  await salvarArquivo(montarXlsx(abas), nomeArq);
+}
+async function salvarArquivo(blob, nome){
+  const arquivo = new File([blob], nome, {type:blob.type});
   if (navigator.canShare && navigator.canShare({files:[arquivo]}) && matchMedia('(hover: none)').matches){
     try { await navigator.share({files:[arquivo], title:nome}); return; } catch(e){ if (e.name === 'AbortError') return; }
   }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = nome;
   document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 async function restaurarBackup(f){
   if (!f) return;
