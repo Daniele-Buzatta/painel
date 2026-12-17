@@ -110,6 +110,18 @@ ol.passos li{margin-bottom:6px}
 #fCats .pop{left:auto;right:0}
 .linha .multi label,.multi label{display:flex;flex-direction:row;align-items:center;gap:8px;padding:5px 2px;cursor:pointer;font-size:13.5px;color:var(--ink);text-align:left}
 .datas input{width:148px;min-width:0}
+.seg{display:inline-flex;border:1px solid var(--axis);border-radius:8px;overflow:hidden;margin-bottom:12px}
+.seg button{background:none;border:0;padding:7px 16px;cursor:pointer;color:var(--ink2)}
+.seg button.on{background:var(--accent);color:#fff;font-weight:600}
+.h2b{display:grid;grid-template-columns:minmax(80px,140px) minmax(60px,1fr) auto;gap:10px;align-items:center;padding:4px;border-radius:4px}
+.h2b.click{cursor:pointer}
+.h2b:hover{background:var(--hover)}
+.h2b .pista{display:flex;gap:2px;height:14px}
+.h2b .pista span{height:100%;min-width:0}
+.h2b .pista span:last-child{border-radius:0 4px 4px 0}
+.h2b .lab{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.h2b .v{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink2);font-size:13px;white-space:nowrap}
+@media (max-width: 760px){ .h2b{grid-template-columns:minmax(70px,100px) minmax(50px,1fr) auto;gap:6px} .h2b .v{font-size:12px} .h2b .pct{display:none} }
 .multi label.grupo{font-weight:600;margin-top:4px}
 .multi label.item{padding-left:22px}
 .multi input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:var(--accent)}
@@ -276,6 +288,7 @@ let D = carregar();
 let aba = 'visao';
 let mesSel = null;
 let F = {mes:null, de:'', ate:'', contas:null, cats:null, busca:''}; // contas/cats: null = todas
+let vistaTx = 'lista';
 let filaCSV = [];
 let mensagens = [];
 let sincronizando = false;
@@ -911,6 +924,142 @@ function ligarBarrasH(el, itens, rotulo, onclick){
   });
 }
 
+/* ---------------- Painel de gráficos (aba Lançamentos) ---------------- */
+const SERIES = [['corrente', 'Conta corrente', 'var(--s1)'], ['credito', 'Cartão de crédito', 'var(--s2)']];
+const legenda2 = () => `<div class="legenda">${SERIES.map(([, n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div>`;
+function tipSeries(titulo, d){
+  return `<div class="t">${titulo}</div>` + SERIES.map(([k, n, c]) => `<div class="r"><span><i style="background:${c}"></i>${n}</span><b>${fmt(d[k])}</b></div>`).join('')
+    + `<div class="r" style="margin-top:4px"><span>Total</span><b>${fmt(d.corrente + d.credito)}</b></div>`;
+}
+// Barras verticais empilhadas: conta corrente embaixo, cartão em cima
+function graficoEmpilhado(el, dados){
+  const W = Math.max(280, el.clientWidth), H = W < 500 ? 200 : 240, mL = 62, mR = 4, mT = 10, mB = 26;
+  const max = Math.max(1, ...dados.map(d => d.corrente + d.credito));
+  const passo = passoBonito(max / 4), topo = Math.ceil(max / passo) * passo;
+  const pw = W - mL - mR, ph = H - mT - mB, gw = pw / dados.length;
+  const bw = Math.max(2, Math.min(34, gw * 0.62));
+  const y = v => mT + ph - (Math.max(0, v) / topo) * ph;
+  const cadaRot = Math.max(1, Math.ceil(dados.length / Math.max(1, Math.floor(pw / 46))));
+  let s = `<svg width="${W}" height="${H}" role="img" aria-label="Despesas por período, conta corrente e cartão">`;
+  for (let v = passo; v <= topo + 1e-9; v += passo)
+    s += `<line x1="${mL}" x2="${W-mR}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${mL-8}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="var(--ink2)">${compacto(v)}</text>`;
+  dados.forEach((d, i) => {
+    const x = mL + gw*i + (gw - bw)/2;
+    s += `<rect class="wash" data-i="${i}" x="${mL+gw*i+1}" y="${mT}" width="${Math.max(1, gw-2)}" height="${ph}" rx="4" fill="transparent"/>`;
+    const yA = y(d.corrente), yB = y(d.corrente + d.credito), base = y(0);
+    if (d.credito > 0){
+      if (base - yA >= 0.5) s += `<rect x="${x}" y="${yA}" width="${bw}" height="${base - yA}" fill="var(--s1)"/>`;
+      s += barraV(x, bw, yB, d.corrente > 0 ? yA - 2 : base, 'var(--s2)');
+    } else s += barraV(x, bw, yA, base, 'var(--s1)');
+    if ((dados.length - 1 - i) % cadaRot === 0)
+      s += `<text x="${mL + gw*i + gw/2}" y="${H-8}" text-anchor="middle" font-size="11" fill="var(--ink2)">${d.rot}</text>`;
+  });
+  s += `<line x1="${mL}" x2="${W-mR}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/>`;
+  dados.forEach((d, i) => { s += `<rect class="hit" data-i="${i}" x="${mL+gw*i}" y="${mT}" width="${gw}" height="${ph+mB}" fill="transparent"/>`; });
+  el.innerHTML = s + '</svg>';
+  el.querySelectorAll('.hit').forEach(r => {
+    const i = +r.dataset.i, wash = el.querySelector(`.wash[data-i="${i}"]`);
+    const mostra = e => { el.querySelectorAll('.wash').forEach(w => w.setAttribute('fill', 'transparent')); wash.setAttribute('fill', 'var(--hover)'); mostraTip(e, tipSeries(dados[i].rotLongo, dados[i])); };
+    r.onmousemove = mostra; r.onclick = mostra;
+    r.onmouseleave = () => { wash.setAttribute('fill', 'transparent'); escondeTip(); };
+  });
+}
+// Barras horizontais empilhadas (HTML)
+function barrasH2(itens, vazio){
+  if (!itens.length) return `<div class="vazio">${vazio}</div>`;
+  const max = Math.max(...itens.map(i => i.corrente + i.credito), 1), total = itens.reduce((s, i) => s + i.corrente + i.credito, 0);
+  return itens.map((it, k) => { const t = it.corrente + it.credito; return `<div class="h2b click" data-k="${k}">
+    <span class="lab">${esc(it.nome)}</span>
+    <span class="pista">${it.corrente > 0 ? `<span style="width:${it.corrente / max * 100}%;background:var(--s1)"></span>` : ''}${it.credito > 0 ? `<span style="width:${it.credito / max * 100}%;background:var(--s2)"></span>` : ''}</span>
+    <span class="v">${fmt(t)}<span class="pct"> · ${total ? Math.round(t / total * 100) : 0}%</span></span></div>`; }).join('');
+}
+function ligarBarrasH2(el, itens, onclick){
+  el.querySelectorAll('.h2b').forEach(r => {
+    const it = itens[+r.dataset.k];
+    r.onmousemove = e => { if (!matchMedia('(hover: none)').matches) mostraTip(e, tipSeries(esc(it.nome), it) + '<div class="muted" style="margin-top:4px">Clique para ver os lançamentos</div>'); };
+    r.onmouseleave = escondeTip;
+    r.onclick = () => { escondeTip(); onclick(it); };
+  });
+}
+function nomeEstab(desc){
+  return String(desc).replace(/\(\d+\/\d+\)/g, '').replace(/\b\d{1,2}\/\d{1,2}(\/\d{2,4})?\b/g, '').replace(/[*_#\-]+/g, ' ')
+    .replace(/\b(compra|pagamento|pix|enviado|recebido|debito|débito|cartao|cartão|transf\w*)\b/gi, ' ').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 34) || String(desc).toUpperCase().slice(0, 34);
+}
+function renderPainelGraficos(el){
+  const lista = txFiltradas();
+  const grupo = t => grupoConta(contaPorId(t.contaId));
+  const desp = lista.filter(t => tipoCat(t.categoria) === 'despesa');
+  const rec = lista.filter(t => tipoCat(t.categoria) === 'receita');
+  const soma = arr => { const o = {corrente:0, credito:0}; for (const t of arr) o[grupo(t)] -= t.valor; return o; };
+  const tot = soma(desp), totDesp = tot.corrente + tot.credito;
+  const totRec = rec.reduce((s, t) => s + t.valor, 0);
+  const mostraRec = !F.cats || F.cats.some(c => tipoCat(c) === 'receita');
+  if (!desp.length && !rec.length){ el.innerHTML = '<div class="vazio">Nenhuma despesa ou receita com esses filtros.</div>'; return; }
+
+  // Linha do tempo: por mês, ou por dia quando o período cabe em um mês
+  const meses = [...new Set(desp.map(t => t.data.slice(0, 7)))].sort();
+  let tempo, tituloTempo;
+  if (meses.length > 1){
+    const todos = mesesAte(meses[meses.length - 1], (+meses[meses.length-1].slice(0,4) - +meses[0].slice(0,4)) * 12 + (+meses[meses.length-1].slice(5) - +meses[0].slice(5)) + 1);
+    tempo = todos.map(m => ({rot:nomeMes(m), rotLongo:nomeMesLongo(m), ...soma(desp.filter(t => t.data.startsWith(m)))}));
+    tituloTempo = 'Despesas por mês';
+  } else {
+    const dias = [...new Set(desp.map(t => t.data))].sort();
+    const ini = dias[0], fim = dias[dias.length - 1], todos = [];
+    for (let d = ini; d && d <= fim; d = somaDias(d, 1)) todos.push(d);
+    tempo = todos.map(d => ({rot:d.slice(8), rotLongo:dataBR(d), ...soma(desp.filter(t => t.data === d))}));
+    tituloTempo = 'Despesas por dia';
+  }
+  const nMeses = Math.max(1, meses.length);
+
+  const porCat = {};
+  for (const t of desp){ const o = porCat[t.categoria] || (porCat[t.categoria] = {nome:t.categoria, corrente:0, credito:0}); o[grupo(t)] -= t.valor; }
+  const cats = Object.values(porCat).filter(c => c.corrente + c.credito > 0.004).sort((a, b) => (b.corrente + b.credito) - (a.corrente + a.credito));
+
+  const porBanco = {};
+  for (const t of desp){ const c = contaPorId(t.contaId), k = (c && c.instituicao) || (c ? c.nome : 'Outros'); const o = porBanco[k] || (porBanco[k] = {nome:k, corrente:0, credito:0}); o[grupo(t)] -= t.valor; }
+  const bancos = Object.values(porBanco).filter(b => b.corrente + b.credito > 0.004).sort((a, b) => (b.corrente + b.credito) - (a.corrente + a.credito));
+
+  const porEst = {};
+  for (const t of desp){ const k = nomeEstab(t.descricao); const o = porEst[k] || (porEst[k] = {nome:k, valor:0, n:0, cat:t.categoria}); o.valor -= t.valor; o.n++; }
+  const top = Object.values(porEst).filter(e => e.valor > 0.004).sort((a, b) => b.valor - a.valor).slice(0, 10);
+
+  const tile = (rot, val, extra = '', cls = '') => `<div class="tile"><div class="rot">${rot}</div><div class="val ${cls}">${val}</div>${extra ? `<div class="rot" style="margin-top:2px">${extra}</div>` : ''}</div>`;
+  const pct = v => totDesp ? Math.round(v / totDesp * 100) + '% das despesas' : '';
+  el.innerHTML = `
+    <p class="sub" style="margin-top:4px">${esc(nomePeriodo(F.mes))} · ${F.contas ? F.contas.length + ' conta(s) escolhida(s)' : 'todos os bancos'} · ${F.cats ? F.cats.length + ' categoria(s)' : 'todas as categorias'}</p>
+    <div class="tiles">
+      ${tile('Despesas', fmt(totDesp), nMeses > 1 ? 'média de ' + fmt(totDesp / nMeses) + '/mês' : desp.length + ' lançamento(s)')}
+      ${tile('<i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--s1);margin-right:6px"></i>Conta corrente', fmt(tot.corrente), pct(tot.corrente))}
+      ${tile('<i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--s2);margin-right:6px"></i>Cartão de crédito', fmt(tot.credito), pct(tot.credito))}
+      ${mostraRec ? tile('Receitas', fmt(totRec)) + tile('Sobrou', (totRec - totDesp >= 0 ? '▲ ' : '▼ ') + fmt(totRec - totDesp), '', totRec - totDesp >= 0 ? 'pos' : 'neg') : ''}
+    </div>
+    <div class="card" style="padding:14px 14px 8px">
+      <h2>${tituloTempo}</h2>
+      ${legenda2()}
+      <div id="gTempo"></div>
+      <details><summary>Ver em tabela</summary><div class="tabela"><table><thead><tr><th>${meses.length > 1 ? 'Mês' : 'Dia'}</th><th class="num">Conta corrente</th><th class="num">Cartão</th><th class="num">Total</th></tr></thead><tbody>
+        ${tempo.filter(d => d.corrente + d.credito).map(d => `<tr><td>${d.rotLongo}</td><td class="num">${fmt(d.corrente)}</td><td class="num">${fmt(d.credito)}</td><td class="num">${fmt(d.corrente + d.credito)}</td></tr>`).join('')}
+      </tbody></table></div></details>
+    </div>
+    <div class="grid2">
+      <div class="card"><h2>Despesas por categoria</h2><p class="sub">Toque numa categoria para ver os lançamentos.</p>${legenda2()}<div id="gCat2">${barrasH2(cats, 'Nenhuma despesa.')}</div></div>
+      <div class="card"><h2>Despesas por banco</h2><p class="sub">Toque num banco para ver os lançamentos.</p>${legenda2()}<div id="gBanco">${barrasH2(bancos, 'Nenhuma despesa.')}</div></div>
+    </div>
+    <div class="card"><h2>Onde você mais gastou</h2><p class="sub">Os 10 maiores, juntando os lançamentos com o mesmo nome.</p>
+      ${top.length ? `<div class="tabela"><table><thead><tr><th>Estabelecimento</th><th class="hide-m">Categoria</th><th class="num">Vezes</th><th class="num">Total</th></tr></thead><tbody>
+      ${top.map(e => `<tr><td>${esc(e.nome)}<div class="desc-m">${esc(e.cat)}</div></td><td class="muted hide-m">${esc(e.cat)}</td><td class="num">${e.n}</td><td class="num">${fmt(e.valor)}</td></tr>`).join('')}
+      </tbody></table></div>` : '<div class="vazio">Nenhuma despesa.</div>'}
+    </div>`;
+  graficoEmpilhado(document.getElementById('gTempo'), tempo);
+  const paraLista = mudanca => { Object.assign(F, mudanca); vistaTx = 'lista'; render(); window.scrollTo(0, 0); };
+  ligarBarrasH2(document.getElementById('gCat2'), cats, it => paraLista({cats:[it.nome]}));
+  ligarBarrasH2(document.getElementById('gBanco'), bancos, it => {
+    const ids = D.contas.filter(c => ((c.instituicao) || c.nome) === it.nome).map(c => c.id);
+    paraLista({contas: ids.length ? ids : null});
+  });
+}
+
 /* ---------------- Renderização ---------------- */
 const ICONES = {
   visao:'<path d="M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
@@ -1023,6 +1172,7 @@ function renderTransacoes(){
   app.innerHTML = `<div class="card">
     <h2>Lançamentos</h2>
     <p class="sub">Troque a categoria de qualquer lançamento. Você pode criar uma regra para os próximos parecidos.</p>
+    <div class="seg" role="tablist"><button class="${vistaTx === 'lista' ? 'on' : ''}" onclick="mudaVista('lista')">Lista</button><button class="${vistaTx === 'graficos' ? 'on' : ''}" onclick="mudaVista('graficos')">Gráficos</button></div>
     <div class="linha">
       <select id="fMes">${opcoesPeriodo(F.mes)}</select>
       <span class="datas ${F.mes === 'per' ? 'on' : ''}" id="fDatas">
@@ -1034,7 +1184,7 @@ function renderTransacoes(){
       <button class="sec" onclick="limparFiltros()" style="border-radius:6px;padding:6px 12px;cursor:pointer">Limpar filtros</button>
       <button class="btn" onclick="exportarExcel()">Exportar para Excel</button>
     </div>
-    <details class="lancar"><summary>＋ Lançar despesa ou receita à mão</summary>
+    <details class="lancar" ${vistaTx === 'graficos' ? 'hidden' : ''}><summary>＋ Lançar despesa ou receita à mão</summary>
       <p class="sub">Para gastos em dinheiro ou de contas não conectadas. Digite o valor sem sinal: a categoria define se é despesa ou receita.</p>
       <div class="linha" style="align-items:flex-end">
         <label>Data<input id="mData" type="date" value="${hoje()}"></label>
@@ -1060,8 +1210,9 @@ function renderTransacoes(){
   document.getElementById('fBusca').oninput = e => { F.busca = e.target.value; atualizaListaTx(); };
   atualizaListaTx();
 }
+function mudaVista(v){ vistaTx = v; render(); }
 function atualizaListaTx(){
-  const b = norm(F.busca).trim();
+  if (vistaTx === 'graficos') return renderPainelGraficos(document.getElementById('listaTx'));
   const lista = txFiltradas()
     .sort((x, y) => y.data.localeCompare(x.data) || x.descricao.localeCompare(y.descricao));
   const total = lista.reduce((s, t) => s + t.valor, 0);
