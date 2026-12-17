@@ -99,6 +99,22 @@ td input{padding:4px 6px}
 .preview td,.preview th{font-size:12.5px;padding:4px 6px}
 ol.passos li{margin-bottom:6px}
 .desc-m{display:none;font-size:12px;color:var(--ink2)}
+.multi{position:relative}
+.multi>summary{list-style:none;margin:0;color:var(--ink);font-size:14px;border:1px solid var(--axis);border-radius:6px;padding:6px 28px 6px 8px;background:var(--surface);white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis;position:relative}
+.multi>summary::-webkit-details-marker{display:none}
+.multi>summary::after{content:"▾";position:absolute;right:9px;top:6px;color:var(--ink2)}
+.multi>summary .rot{color:var(--ink2)}
+.multi .pop{position:absolute;z-index:15;top:calc(100% + 4px);left:0;min-width:260px;max-width:min(360px,92vw);max-height:340px;overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:0 6px 22px rgba(0,0,0,.18);padding:8px 10px}
+.multi .acoes{display:flex;gap:14px;font-size:13px;padding:2px 0 6px;border-bottom:1px solid var(--grid);margin-bottom:4px}
+.multi .acoes a{color:var(--accent);cursor:pointer}
+#fCats .pop{left:auto;right:0}
+.linha .multi label,.multi label{display:flex;flex-direction:row;align-items:center;gap:8px;padding:5px 2px;cursor:pointer;font-size:13.5px;color:var(--ink);text-align:left}
+.datas input{width:148px;min-width:0}
+.multi label.grupo{font-weight:600;margin-top:4px}
+.multi label.item{padding-left:22px}
+.multi input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:var(--accent)}
+.datas{display:none;gap:8px;align-items:center}
+.datas.on{display:flex}
 /* ---------- Celular ---------- */
 @media (max-width: 760px){
   header{padding:8px 14px;padding-top:max(8px,env(safe-area-inset-top));gap:8px}
@@ -259,7 +275,7 @@ const gravarCred = c => localStorage.setItem(CHAVE_CRED, JSON.stringify(c));
 let D = carregar();
 let aba = 'visao';
 let mesSel = null;
-let F = {mes:null, conta:'', cat:'', busca:''};
+let F = {mes:null, de:'', ate:'', contas:null, cats:null, busca:''}; // contas/cats: null = todas
 let filaCSV = [];
 let mensagens = [];
 let sincronizando = false;
@@ -757,12 +773,14 @@ function inicio12m(){ return mesesAte(hoje().slice(0, 7), 12)[0] + '-01'; }
 function noPeriodo(data, p){
   if (!p || p === 'todos') return true;
   if (p === '12m') return data >= inicio12m() && data <= somaDias(hoje(), 1);
+  if (p === 'per') return (!F.de || data >= F.de) && (!F.ate || data <= F.ate);
   if (p.startsWith('ano:')) return data.startsWith(p.slice(4));
   return data.startsWith(p);
 }
 function nomePeriodo(p){
   if (!p || p === 'todos') return 'Todo o período';
   if (p === '12m') return 'Últimos 12 meses';
+  if (p === 'per') return F.de && F.ate ? `De ${dataBR(F.de)} a ${dataBR(F.ate)}` : F.de ? 'A partir de ' + dataBR(F.de) : F.ate ? 'Até ' + dataBR(F.ate) : 'Todo o período';
   if (p.startsWith('ano:')) return 'Ano de ' + p.slice(4);
   return nomeMesLongo(p);
 }
@@ -770,7 +788,7 @@ function opcoesPeriodo(sel){
   const meses = listaMeses();
   const anos = [...new Set(meses.map(m => m.slice(0, 4)))];
   const o = (v, r) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${r}</option>`;
-  return `<optgroup label="Períodos">${o('todos', 'Todos os meses')}${o('12m', 'Últimos 12 meses')}${anos.map(a => o('ano:' + a, 'Ano de ' + a)).join('')}</optgroup>`
+  return `<optgroup label="Períodos">${o('per', 'Escolher datas…')}${o('todos', 'Todos os meses')}${o('12m', 'Últimos 12 meses')}${anos.map(a => o('ano:' + a, 'Ano de ' + a)).join('')}</optgroup>`
     + `<optgroup label="Meses">${meses.map(m => o(m, nomeMesLongo(m))).join('')}</optgroup>`;
 }
 function ajustarMes(){
@@ -991,7 +1009,7 @@ function renderVisao(){
       </div>
     </div>`;
   graficoMensal(document.getElementById('gMensal'), ultimos);
-  ligarBarrasH(document.getElementById('gCats'), cats, 'Gasto', it => { F = {mes:mesSel, conta:'', cat:it.nome, busca:''}; irPara('transacoes'); });
+  ligarBarrasH(document.getElementById('gCats'), cats, 'Gasto', it => { F = {mes:mesSel, de:'', ate:'', contas:null, cats:[it.nome], busca:''}; irPara('transacoes'); });
 }
 
 /* ---- Lançamentos ---- */
@@ -1007,9 +1025,13 @@ function renderTransacoes(){
     <p class="sub">Troque a categoria de qualquer lançamento. Você pode criar uma regra para os próximos parecidos.</p>
     <div class="linha">
       <select id="fMes">${opcoesPeriodo(F.mes)}</select>
-      <select id="fConta"><option value="">Todas as contas</option>${D.contas.map(c => `<option value="${c.id}" ${c.id === F.conta ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>
-      <select id="fCat">${opcoesCat(F.cat, 'Todas as categorias')}</select>
+      <span class="datas ${F.mes === 'per' ? 'on' : ''}" id="fDatas">
+        <input type="date" id="fDe" value="${F.de}" aria-label="De"> <span class="muted">até</span> <input type="date" id="fAte" value="${F.ate}" aria-label="Até">
+      </span>
+      ${multiSel('fContas', 'Bancos', gruposContas(), F.contas)}
+      ${multiSel('fCats', 'Categorias', gruposCats(), F.cats)}
       <input id="fBusca" type="search" placeholder="Buscar descrição…" value="${esc(F.busca)}" style="flex:1;min-width:160px">
+      <button class="sec" onclick="limparFiltros()" style="border-radius:6px;padding:6px 12px;cursor:pointer">Limpar filtros</button>
       <button class="btn" onclick="exportarExcel()">Exportar para Excel</button>
     </div>
     <details class="lancar"><summary>＋ Lançar despesa ou receita à mão</summary>
@@ -1018,22 +1040,29 @@ function renderTransacoes(){
         <label>Data<input id="mData" type="date" value="${hoje()}"></label>
         <label style="flex:1;min-width:160px">Descrição<input id="mDesc" placeholder="Ex.: feira, farmácia…"></label>
         <label>Valor<input id="mValor" class="num" inputmode="decimal" placeholder="0,00" style="width:110px"></label>
-        <label>Conta<select id="mConta">${D.contas.map(c => `<option value="${c.id}" ${c.id === F.conta ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}<option value="__dinheiro">Dinheiro${D.contas.some(c => c.nome === 'Dinheiro') ? '' : ' (criar)'}</option></select></label>
+        <label>Conta<select id="mConta">${D.contas.map(c => `<option value="${c.id}" ${F.contas && F.contas[0] === c.id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}<option value="__dinheiro">Dinheiro${D.contas.some(c => c.nome === 'Dinheiro') ? '' : ' (criar)'}</option></select></label>
         <label>Categoria<select id="mCat">${opcoesCat('Mercado')}</select></label>
         <button class="btn" onclick="lancarManual()">Lançar</button>
       </div>
     </details>
     <div id="listaTx"></div></div>`;
   document.getElementById('fMes').value = F.mes;
-  document.getElementById('fMes').onchange = e => { F.mes = e.target.value; atualizaListaTx(); };
-  document.getElementById('fConta').onchange = e => { F.conta = e.target.value; atualizaListaTx(); };
-  document.getElementById('fCat').onchange = e => { F.cat = e.target.value; atualizaListaTx(); };
+  document.getElementById('fMes').onchange = e => {
+    F.mes = e.target.value;
+    if (F.mes === 'per' && !F.de){ F.de = mesSel + '-01'; F.ate = hoje(); document.getElementById('fDe').value = F.de; document.getElementById('fAte').value = F.ate; }
+    document.getElementById('fDatas').classList.toggle('on', F.mes === 'per');
+    atualizaListaTx();
+  };
+  document.getElementById('fDe').onchange = e => { F.de = e.target.value; atualizaListaTx(); };
+  document.getElementById('fAte').onchange = e => { F.ate = e.target.value; atualizaListaTx(); };
+  ligarMultiSel('fContas', v => { F.contas = v; atualizaListaTx(); });
+  ligarMultiSel('fCats', v => { F.cats = v; atualizaListaTx(); });
   document.getElementById('fBusca').oninput = e => { F.busca = e.target.value; atualizaListaTx(); };
   atualizaListaTx();
 }
 function atualizaListaTx(){
   const b = norm(F.busca).trim();
-  const lista = D.transacoes.filter(t => noPeriodo(t.data, F.mes) && (!F.conta || t.contaId === F.conta) && (!F.cat || t.categoria === F.cat) && (!b || norm(t.descricao).includes(b)))
+  const lista = txFiltradas()
     .sort((x, y) => y.data.localeCompare(x.data) || x.descricao.localeCompare(y.descricao));
   const total = lista.reduce((s, t) => s + t.valor, 0);
   const LIM = 500;
@@ -1060,6 +1089,63 @@ function mudaCat(id, sel){
   }
   atualizaListaTx();
 }
+/* Filtros com várias escolhas (null = todas) */
+function txFiltradas(){
+  const b = norm(F.busca).trim();
+  const cs = F.contas && new Set(F.contas), ks = F.cats && new Set(F.cats);
+  return D.transacoes.filter(t => noPeriodo(t.data, F.mes) && (!cs || cs.has(t.contaId)) && (!ks || ks.has(t.categoria)) && (!b || norm(t.descricao).includes(b)));
+}
+function gruposContas(){
+  const g = new Map();
+  for (const c of D.contas){ const k = c.instituicao || (c.tipo === 'cartao' ? 'Outros cartões' : 'Outras contas'); if (!g.has(k)) g.set(k, []); g.get(k).push({v:c.id, r:c.nome + (c.tipo === 'cartao' && !/cart/i.test(c.nome) ? ' (cartão)' : '')}); }
+  return [...g.entries()].map(([titulo, itens]) => ({titulo, itens}));
+}
+function gruposCats(){
+  return Object.entries(TIPOS_CAT).map(([tipo, rot]) => ({titulo:rot === 'Despesa' ? 'Despesas' : rot === 'Receita' ? 'Receitas' : rot, itens:D.categorias.filter(c => c.tipo === tipo).map(c => ({v:c.nome, r:c.nome}))})).filter(g => g.itens.length);
+}
+function resumoMulti(id, rot, sel){
+  const todos = (id === 'fContas' ? gruposContas() : gruposCats()).flatMap(g => g.itens);
+  if (!sel) return `<span class="rot">${rot}:</span> todos`;
+  if (!sel.length) return `<span class="rot">${rot}:</span> nenhum`;
+  if (sel.length === 1){ const it = todos.find(i => i.v === sel[0]); return `<span class="rot">${rot}:</span> ${esc(it ? it.r : sel[0])}`; }
+  return `<span class="rot">${rot}:</span> ${sel.length} escolhidos`;
+}
+function multiSel(id, rot, grupos, sel){
+  const marcado = v => !sel || sel.includes(v);
+  return `<details class="multi" id="${id}" data-rot="${rot}"><summary>${resumoMulti(id, rot, sel)}</summary><div class="pop">
+    <div class="acoes"><a data-acao="todos">Marcar todos</a><a data-acao="nenhum">Desmarcar todos</a></div>
+    ${grupos.map((g, gi) => `<label class="grupo"><input type="checkbox" data-grupo="${gi}" ${g.itens.every(i => marcado(i.v)) ? 'checked' : ''}> ${esc(g.titulo)}</label>
+      ${g.itens.map(i => `<label class="item"><input type="checkbox" data-g="${gi}" value="${esc(i.v)}" ${marcado(i.v) ? 'checked' : ''}> ${esc(i.r)}</label>`).join('')}`).join('')}
+  </div></details>`;
+}
+function ligarMultiSel(id, aoMudar){
+  const el = document.getElementById(id); if (!el) return;
+  const itens = () => [...el.querySelectorAll('input[data-g]')];
+  const ajustaGrupos = () => el.querySelectorAll('input[data-grupo]').forEach(gc => {
+    const filhos = itens().filter(i => i.dataset.g === gc.dataset.grupo);
+    const n = filhos.filter(i => i.checked).length;
+    gc.checked = n === filhos.length && n > 0; gc.indeterminate = n > 0 && n < filhos.length;
+  });
+  const emitir = () => {
+    ajustaGrupos();
+    const marcados = itens().filter(i => i.checked).map(i => i.value);
+    const v = marcados.length === itens().length ? null : marcados;
+    el.querySelector('summary').innerHTML = resumoMulti(id, el.dataset.rot, v);
+    aoMudar(v);
+  };
+  ajustaGrupos();
+  el.addEventListener('change', e => {
+    const g = e.target.dataset.grupo;
+    if (g != null) itens().filter(i => i.dataset.g === g).forEach(i => i.checked = e.target.checked);
+    emitir();
+  });
+  el.addEventListener('click', e => {
+    const a = e.target.dataset && e.target.dataset.acao; if (!a) return;
+    itens().forEach(i => i.checked = a === 'todos'); emitir();
+  });
+}
+document.addEventListener('click', e => { document.querySelectorAll('details.multi[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }); });
+function limparFiltros(){ F = {mes:F.mes === 'per' ? mesSel : F.mes, de:'', ate:'', contas:null, cats:null, busca:''}; render(); }
 function lancarManual(){
   const data = document.getElementById('mData').value;
   const desc = document.getElementById('mDesc').value.trim();
@@ -1078,7 +1164,7 @@ function lancarManual(){
   D.transacoes.push({id:'m|' + novoId(), contaId, data, descricao:desc, valor, categoria:cat, manual:true});
   salvar();
   if (!noPeriodo(data, F.mes)) F.mes = data.slice(0, 7);
-  F.conta = ''; F.cat = ''; F.busca = '';
+  F.contas = null; F.cats = null; F.busca = '';
   render();
   mostrarAviso(`Lançado: ${desc} (${fmt(valor)}).`);
 }
@@ -1387,8 +1473,14 @@ const grupoConta = c => c && c.tipo === 'cartao' ? 'credito' : 'corrente';
 async function exportarExcel(){
   const p = F.mes || 'todos';
   const contaTx = t => contaPorId(t.contaId);
-  const lista = D.transacoes.filter(t => noPeriodo(t.data, p) && (!F.conta || t.contaId === F.conta)).sort((a, b) => a.data.localeCompare(b.data) || a.descricao.localeCompare(b.descricao));
-  if (!lista.length){ alert('Nenhum lançamento no período escolhido (' + nomePeriodo(p) + ').'); return; }
+  const lista = txFiltradas().sort((a, b) => a.data.localeCompare(b.data) || a.descricao.localeCompare(b.descricao));
+  if (!lista.length){ alert('Nenhum lançamento com os filtros escolhidos (' + nomePeriodo(p) + ').'); return; }
+  const nomesSel = (sel, grupos) => { const m = new Map(grupos.flatMap(g => g.itens).map(i => [i.v, i.r])); return sel.map(v => m.get(v) || v).join(', '); };
+  const filtrosTxt = [
+    F.contas ? 'Bancos: ' + nomesSel(F.contas, gruposContas()) : 'Todos os bancos',
+    F.cats ? 'Categorias: ' + nomesSel(F.cats, gruposCats()) : 'Todas as categorias',
+    F.busca.trim() ? `Busca: "${F.busca.trim()}"` : ''
+  ].filter(Boolean).join(' · ');
   const H = s => ({v:s, s:1});
   const R = v => ({v, s:2});
   const desp = lista.filter(t => tipoCat(t.categoria) === 'despesa');
@@ -1401,20 +1493,22 @@ async function exportarExcel(){
   const cats = Object.entries(porCat).map(([nome, o]) => ({nome, ...o, total:o.corrente + o.credito})).sort((a, b) => b.total - a.total);
   const tot = cats.reduce((s, c) => ({corrente:s.corrente + c.corrente, credito:s.credito + c.credito, total:s.total + c.total}), {corrente:0, credito:0, total:0});
   const recTot = rec.reduce((s, t) => s + t.valor, 0);
-  const ini = 5, fim = ini + cats.length - 1, lt = fim + 1;
+  const ini = 6, fim = ini + cats.length - 1, lt = fim + 1;
   const resumo = [
     [{v:'Despesas por categoria', s:6}],
-    [{v:`${nomePeriodo(p)}${F.conta ? ' · ' + (contaPorId(F.conta) || {}).nome : ''} · gerado em ${dataBR(hoje())}`, s:8}],
+    [{v:`${nomePeriodo(p)} · gerado em ${dataBR(hoje())}`, s:8}],
+    [{v:filtrosTxt, s:8}],
     [{v:'Pagamentos de fatura, transferências e aplicações não entram como despesa, para não contar duas vezes.', s:8}],
     [H('Categoria'), H('Conta corrente'), H('Cartão de crédito'), H('Total'), H('% do total')],
     ...cats.map((c, i) => { const r = ini + i; return [c.nome, R(c.corrente), R(c.credito), {v:c.total, s:2, f:`B${r}+C${r}`}, {v:tot.total ? c.total / tot.total : 0, s:5, f:`IF($D$${lt}=0,0,D${r}/$D$${lt})`}]; }),
     [{v:'Total de despesas', s:7}, {v:tot.corrente, s:4, f:cats.length ? `SUM(B${ini}:B${fim})` : ''}, {v:tot.credito, s:4, f:cats.length ? `SUM(C${ini}:C${fim})` : ''}, {v:tot.total, s:4, f:cats.length ? `SUM(D${ini}:D${fim})` : ''}],
+    ...(!F.cats || F.cats.some(c => tipoCat(c) === 'receita') ? [
     [],
     [{v:'Receitas no período', s:7}, '', '', {v:recTot, s:4}],
     [{v:'Despesas no período', s:7}, '', '', {v:tot.total, s:4, f:`D${lt}`}],
-    [{v:'Sobrou (receitas − despesas)', s:7}, '', '', {v:recTot - tot.total, s:4, f:`D${lt + 2}-D${lt + 3}`}]
+    [{v:'Sobrou (receitas − despesas)', s:7}, '', '', {v:recTot - tot.total, s:4, f:`D${lt + 2}-D${lt + 3}`}]] : [])
   ];
-  const abas = [{nome:'Resumo', linhas:resumo, larguras:[34, 18, 18, 18, 12], fixar:4, tab:true}];
+  const abas = [{nome:'Resumo', linhas:resumo, larguras:[34, 18, 18, 18, 12], fixar:5, tab:true}];
 
   // Por mês (quando o período tem mais de um mês)
   const meses = [...new Set(desp.map(t => t.data.slice(0, 7)))].sort();
@@ -1446,7 +1540,7 @@ async function exportarExcel(){
   for (const a of abas.slice(-2)){ const fimL = a.linhas[a.linhas.length - 1]; if (fimL[5] && fimL[5].f) fimL[5].v = -a.linhas.slice(1).filter(l => l[4] === 'Despesa').reduce((s, l) => s + l[5].v, 0); }
   if (abas[1].nome === 'Por mês'){ const L = abas[1].linhas, fimL = L[L.length - 1]; for (let c = 1; c <= 5; c++) fimL[c].v = L.slice(1, -1).reduce((s, l) => s + l[c].v, 0); }
 
-  const nomeArq = 'financas-' + (p === 'todos' ? 'tudo' : p.replace('ano:', '').replace('12m', 'ultimos-12-meses')) + '.xlsx';
+  const nomeArq = 'financas-' + (p === 'todos' ? 'tudo' : p === 'per' ? (F.de || 'inicio') + '-a-' + (F.ate || hoje()) : p.replace('ano:', '').replace('12m', 'ultimos-12-meses')) + '.xlsx';
   await salvarArquivo(montarXlsx(abas), nomeArq);
 }
 async function salvarArquivo(blob, nome){
