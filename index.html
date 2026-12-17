@@ -1607,17 +1607,75 @@ function planilhaXml(aba){
   const fixa = aba.fixar ? `<sheetViews><sheetView workbookViewId="0"${aba.tab ? ' tabSelected="1"' : ''}><pane ySplit="${aba.fixar}" topLeftCell="A${aba.fixar + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` : '';
   const cols = `<cols>${aba.larguras.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`;
   const filtro = aba.filtro ? `<autoFilter ref="${aba.filtro}"/>` : '';
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${fixa}${cols}<sheetData>${linhas}</sheetData>${filtro}</worksheet>`;
+  const desenho = aba.graficos && aba.graficos.length ? '<drawing r:id="rId1"/>' : '';
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${fixa}${cols}<sheetData>${linhas}</sheetData>${filtro}${desenho}</worksheet>`;
 }
+/* Gráficos nativos do Excel (DrawingML) */
+const refAba = (aba, col, r1, r2) => `'${aba.replace(/'/g, "''")}'!$${col}$${r1}:$${col}$${r2}`;
+function graficoXml(g){
+  const barra = g.tipo === 'bar';
+  const n = g.cats.vals.length;
+  const strCache = vals => `<c:strCache><c:ptCount val="${vals.length}"/>${vals.map((v, i) => `<c:pt idx="${i}"><c:v>${xEsc(v)}</c:v></c:pt>`).join('')}</c:strCache>`;
+  const numCache = vals => `<c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${vals.length}"/>${vals.map((v, i) => `<c:pt idx="${i}"><c:v>${Math.round((v || 0) * 100) / 100}</c:v></c:pt>`).join('')}</c:numCache>`;
+  const series = g.series.map((s, i) => `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:v>${xEsc(s.nome)}</c:v></c:tx>
+    <c:spPr><a:solidFill><a:srgbClr val="${s.cor}"/></a:solidFill><a:ln w="12700"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln></c:spPr><c:invertIfNegative val="0"/>
+    <c:cat><c:strRef><c:f>${xEsc(g.cats.ref)}</c:f>${strCache(g.cats.vals)}</c:strRef></c:cat>
+    <c:val><c:numRef><c:f>${xEsc(s.ref)}</c:f>${numCache(s.vals)}</c:numRef></c:val></c:ser>`).join('');
+  const txt = (sz, b, cor) => `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${sz}" b="${b ? 1 : 0}"><a:solidFill><a:srgbClr val="${cor}"/></a:solidFill></a:defRPr></a:pPr><a:endParaRPr lang="pt-BR"/></a:p></c:txPr>`;
+  const linha = cor => `<c:spPr><a:ln w="9525"><a:solidFill><a:srgbClr val="${cor}"/></a:solidFill></a:ln></c:spPr>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<c:roundedCorners val="0"/>
+<c:chart>
+<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1300" b="1"/></a:pPr><a:r><a:rPr lang="pt-BR" sz="1300" b="1"><a:solidFill><a:srgbClr val="191919"/></a:solidFill></a:rPr><a:t>${xEsc(g.titulo)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>
+<c:autoTitleDeleted val="0"/>
+<c:plotArea><c:layout/>
+<c:barChart><c:barDir val="${barra ? 'bar' : 'col'}"/><c:grouping val="${g.series.length > 1 ? 'stacked' : 'clustered'}"/><c:varyColors val="0"/>${series}
+<c:gapWidth val="${n <= 3 ? 220 : barra ? 50 : 70}"/>${g.series.length > 1 ? '<c:overlap val="100"/>' : ''}<c:axId val="5001"/><c:axId val="5002"/></c:barChart>
+<c:catAx><c:axId val="5001"/><c:scaling><c:orientation val="${barra ? 'maxMin' : 'minMax'}"/></c:scaling><c:delete val="0"/><c:axPos val="${barra ? 'l' : 'b'}"/><c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>${linha('C2C2C2')}${txt(900, false, '666666')}<c:crossAx val="5002"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>
+<c:valAx><c:axId val="5002"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${barra ? 'b' : 'l'}"/><c:majorGridlines>${linha('E7E7E7')}</c:majorGridlines><c:numFmt formatCode="#,##0" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr>${txt(900, false, '666666')}<c:crossAx val="5001"/><c:crosses val="${barra ? 'max' : 'autoZero'}"/><c:crossBetween val="between"/></c:valAx>
+<c:spPr><a:noFill/></c:spPr>
+</c:plotArea>
+${g.series.length > 1 ? `<c:legend><c:legendPos val="t"/><c:overlay val="0"/>${txt(900, false, '191919')}</c:legend>` : ''}
+<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/>
+</c:chart>
+<c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr>
+</c:chartSpace>`;
+}
+function desenhoXml(graficos, primeiroId){
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">` +
+    graficos.map((g, i) => `<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>${g.de[0]}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${g.de[1]}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>${g.ate[0]}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${g.ate[1]}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>
+      <xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="Gráfico ${i + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>
+      <a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId${i + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`).join('') + `</xdr:wsDr>`;
+}
+const relsXml = itens => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${itens.map(([id, tipo, alvo]) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${tipo}" Target="${alvo}"/>`).join('')}</Relationships>`;
 function montarXlsx(abas){
   const n = abas.length;
+  const extras = [], tipos = [];
+  let nDesenho = 0, nGrafico = 0;
+  abas.forEach((a, i) => {
+    if (!a.graficos || !a.graficos.length) return;
+    const d = ++nDesenho;
+    extras.push({nome:`xl/worksheets/_rels/sheet${i + 1}.xml.rels`, texto:relsXml([['rId1', 'drawing', `../drawings/drawing${d}.xml`]])});
+    extras.push({nome:`xl/drawings/drawing${d}.xml`, texto:desenhoXml(a.graficos)});
+    tipos.push(`<Override PartName="/xl/drawings/drawing${d}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`);
+    const rels = [];
+    a.graficos.forEach((g, k) => {
+      const c = ++nGrafico;
+      rels.push([`rId${k + 1}`, 'chart', `../charts/chart${c}.xml`]);
+      extras.push({nome:`xl/charts/chart${c}.xml`, texto:graficoXml(g)});
+      tipos.push(`<Override PartName="/xl/charts/chart${c}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`);
+    });
+    extras.push({nome:`xl/drawings/_rels/drawing${d}.xml.rels`, texto:relsXml(rels)});
+  });
   return zipar([
-    {nome:'[Content_Types].xml', texto:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${abas.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`},
+    {nome:'[Content_Types].xml', texto:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${abas.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}${tipos.join('')}</Types>`},
     {nome:'_rels/.rels', texto:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`},
     {nome:'xl/workbook.xml', texto:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${abas.map((a, i) => `<sheet name="${xEsc(a.nome)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>${abas.some(a => a.filtro) ? `<definedNames>${abas.map((a, i) => a.filtro ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${xEsc(a.nome)}'!$${a.filtro.replace(':', ':$').replace(/([A-Z]+)(\d+)/g, '$1$$$2')}</definedName>` : '').join('')}</definedNames>` : ''}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`},
     {nome:'xl/_rels/workbook.xml.rels', texto:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${abas.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${n + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`},
     {nome:'xl/styles.xml', texto:XLSX_ESTILOS},
-    ...abas.map((a, i) => ({nome:`xl/worksheets/sheet${i + 1}.xml`, texto:planilhaXml(a)}))
+    ...abas.map((a, i) => ({nome:`xl/worksheets/sheet${i + 1}.xml`, texto:planilhaXml(a)})),
+    ...extras
   ]);
 }
 const grupoConta = c => c && c.tipo === 'cartao' ? 'credito' : 'corrente';
@@ -1690,6 +1748,62 @@ async function exportarExcel(){
   // valores calculados das fórmulas de total do detalhe
   for (const a of abas.slice(-2)){ const fimL = a.linhas[a.linhas.length - 1]; if (fimL[5] && fimL[5].f) fimL[5].v = -a.linhas.slice(1).filter(l => l[4] === 'Despesa').reduce((s, l) => s + l[5].v, 0); }
   if (abas[1].nome === 'Por mês'){ const L = abas[1].linhas, fimL = L[L.length - 1]; for (let c = 1; c <= 5; c++) fimL[c].v = L.slice(1, -1).reduce((s, l) => s + l[c].v, 0); }
+
+  // Aba "Painel": gráficos do Excel + tabelas que os alimentam
+  if (desp.length){
+    const P = [], pc = (r, c, v) => { (P[r - 1] = P[r - 1] || [])[c] = v; };
+    const somaG = arr => { const o = {corrente:0, credito:0}; for (const t of arr) o[grupoConta(contaTx(t))] -= t.valor; return o; };
+    pc(1, 0, {v:'Painel de despesas', s:6});
+    pc(2, 0, {v:`${nomePeriodo(p)} · ${filtrosTxt}`, s:8});
+    // dados do gráfico de tempo
+    let tempo, rotTempo;
+    if (meses.length > 1){
+      const ult = meses[meses.length - 1], qtd = (+ult.slice(0, 4) - +meses[0].slice(0, 4)) * 12 + (+ult.slice(5) - +meses[0].slice(5)) + 1;
+      tempo = mesesAte(ult, qtd).map(m => ({rot:nomeMes(m), ...somaG(desp.filter(t => t.data.startsWith(m)))})); rotTempo = 'Mês';
+    } else {
+      const dias = [...new Set(desp.map(t => t.data))].sort(), todos = [];
+      for (let d = dias[0]; d <= dias[dias.length - 1]; d = somaDias(d, 1)) todos.push(d);
+      tempo = todos.map(d => ({rot:dataCurta(d), ...somaG(desp.filter(t => t.data === d))})); rotTempo = 'Dia';
+    }
+    const porBanco = {};
+    for (const t of desp){ const c = contaTx(t), k = (c && c.instituicao) || (c ? c.nome : 'Outros'); const o = porBanco[k] || (porBanco[k] = {nome:k, corrente:0, credito:0}); o[grupoConta(c)] -= t.valor; }
+    const bancos = Object.values(porBanco).filter(b => b.corrente + b.credito > 0.004).sort((a, b) => (b.corrente + b.credito) - (a.corrente + a.credito));
+    const porEst = {};
+    for (const t of desp){ const k = nomeEstab(t.descricao); const o = porEst[k] || (porEst[k] = {nome:k, valor:0, n:0, cat:t.categoria}); o.valor -= t.valor; o.n++; }
+    const top = Object.values(porEst).filter(e => e.valor > 0.004).sort((a, b) => b.valor - a.valor).slice(0, 10);
+
+    const alt = Math.max(18, Math.ceil(Math.max(cats.length, bancos.length) * 1.4) + 8);
+    const T = 4 + 19 + 1 + alt + 3; // linha onde começam as tabelas
+    const H = s => ({v:s, s:1});
+    // tabela: tempo (A:D)
+    pc(T - 1, 0, {v:'Despesas por ' + rotTempo.toLowerCase(), s:7});
+    [rotTempo, 'Conta corrente', 'Cartão de crédito', 'Total'].forEach((h, c) => pc(T, c, H(h)));
+    tempo.forEach((d, i) => { const r = T + 1 + i; pc(r, 0, d.rot); pc(r, 1, {v:d.corrente, s:2}); pc(r, 2, {v:d.credito, s:2}); pc(r, 3, {v:d.corrente + d.credito, s:2, f:`B${r}+C${r}`}); });
+    // tabela: bancos (F:I)
+    pc(T - 1, 5, {v:'Despesas por banco', s:7});
+    ['Banco', 'Conta corrente', 'Cartão de crédito', 'Total'].forEach((h, c) => pc(T, 5 + c, H(h)));
+    bancos.forEach((b, i) => { const r = T + 1 + i; pc(r, 5, b.nome); pc(r, 6, {v:b.corrente, s:2}); pc(r, 7, {v:b.credito, s:2}); pc(r, 8, {v:b.corrente + b.credito, s:2, f:`G${r}+H${r}`}); });
+    // tabela: onde mais gastou (K:N)
+    pc(T - 1, 10, {v:'Onde você mais gastou', s:7});
+    ['Estabelecimento', 'Categoria', 'Vezes', 'Total'].forEach((h, c) => pc(T, 10 + c, H(h)));
+    top.forEach((e, i) => { const r = T + 1 + i; pc(r, 10, e.nome); pc(r, 11, e.cat); pc(r, 12, e.n); pc(r, 13, {v:e.valor, s:2}); });
+    for (let i = 0; i < P.length; i++) P[i] = P[i] || [];
+
+    const AZUL = '257DE0', LARANJA = 'F47230';
+    const serie2 = (aba, colA, colB, r1, r2, itens) => [
+      {nome:'Conta corrente', ref:refAba(aba, colA, r1, r2), vals:itens.map(x => x.corrente), cor:AZUL},
+      {nome:'Cartão de crédito', ref:refAba(aba, colB, r1, r2), vals:itens.map(x => x.credito), cor:LARANJA}];
+    const graficos = [{tipo:'col', titulo:'Despesas por ' + rotTempo.toLowerCase(), de:[0, 3], ate:[10, 22],
+      cats:{ref:refAba('Painel', 'A', T + 1, T + tempo.length), vals:tempo.map(d => d.rot)}, series:serie2('Painel', 'B', 'C', T + 1, T + tempo.length, tempo)}];
+    if (cats.length) graficos.push({tipo:'bar', titulo:'Despesas por categoria', de:[0, 23], ate:[5, 23 + alt],
+      cats:{ref:refAba('Resumo', 'A', ini, fim), vals:cats.map(c => c.nome)}, series:serie2('Resumo', 'B', 'C', ini, fim, cats)});
+    if (bancos.length) graficos.push({tipo:'bar', titulo:'Despesas por banco', de:[5, 23], ate:[10, 23 + alt],
+      cats:{ref:refAba('Painel', 'F', T + 1, T + bancos.length), vals:bancos.map(b => b.nome)}, series:serie2('Painel', 'G', 'H', T + 1, T + bancos.length, bancos)});
+    if (top.length) graficos.push({tipo:'bar', titulo:'Onde você mais gastou', de:[10, 3], ate:[15, 23 + alt],
+      cats:{ref:refAba('Painel', 'K', T + 1, T + top.length), vals:top.map(e => e.nome)}, series:[{nome:'Total', ref:refAba('Painel', 'N', T + 1, T + top.length), vals:top.map(e => e.valor), cor:LARANJA}]});
+    abas.forEach(a => a.tab = false);
+    abas.unshift({nome:'Painel', linhas:P, larguras:[14, 15, 15, 15, 3, 18, 15, 15, 15, 3, 30, 18, 8, 15], graficos});
+  }
 
   const nomeArq = 'financas-' + (p === 'todos' ? 'tudo' : p === 'per' ? (F.de || 'inicio') + '-a-' + (F.ate || hoje()) : p.replace('ano:', '').replace('12m', 'ultimos-12-meses')) + '.xlsx';
   await salvarArquivo(montarXlsx(abas), nomeArq);
