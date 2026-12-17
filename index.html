@@ -507,7 +507,8 @@ async function conectarBanco(){
 }
 function adicionarItemManual(){
   const v = document.getElementById('pgItem').value.trim();
-  if (!/^[0-9a-f-]{36}$/i.test(v)){ alert('O Item ID é um código longo, no formato xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx.'); return; }
+  if (!/^[0-9a-f-]{36}$/i.test(v)){ alert('O código do banco (itemId) é longo, no formato xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx. Copie ele em "Conexões na API", no Pluggy Passport.'); return; }
+  if (!lerCred().clientId){ alert('Antes, cole o Client ID e o Client Secret e toque em "Salvar e testar".'); return; }
   if (!D.pluggy.items.some(i => i.id === v)) D.pluggy.items.push({id:v, nome:'Banco'});
   salvar(); sincronizar(true);
 }
@@ -1139,19 +1140,19 @@ function renderAjustes(){
         <td class="hide-m muted">${i.consentimentoAte ? new Date(i.consentimentoAte).toLocaleDateString('pt-BR') : ''}</td>
         <td><button class="x" title="Remover conexão" onclick="removerItem('${i.id}')">×</button></td></tr>`).join('')}
     </tbody></table></div>` : ''}
-    <div class="linha" style="margin-top:12px">
-      <button class="btn" onclick="salvarCred();conectarBanco()">+ Conectar banco</button>
+    <div class="linha" style="margin-top:12px;align-items:flex-end">
+      <label>Código do banco (itemId)<input id="pgItem" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off" spellcheck="false" style="width:300px"></label>
+      <button class="btn" onclick="salvarCred();adicionarItemManual()">+ Adicionar banco</button>
       ${D.pluggy.items.length ? `<button class="btn sec" onclick="sincronizar(true)" ${sincronizando ? 'disabled' : ''}>Atualizar agora</button>` : ''}
-      <label style="flex-direction:row;align-items:center;gap:6px;color:var(--ink2);font-size:13px"><input type="checkbox" id="pgTeste"> mostrar bancos de teste</label>
     </div>
-    <details><summary>Como conseguir as chaves e conectar (passo a passo)</summary>
+    <details><summary>Passo a passo (Pluggy Passport)</summary>
       <ol class="passos sub" style="margin-top:8px">
-        <li>Crie sua conta em <b>meu.pluggy.ai</b> e conecte lá os seus bancos (a autorização é feita no app de cada banco).</li>
-        <li>Crie uma conta em <b>dashboard.pluggy.ai</b>. Em <i>Aplicações</i>, crie uma aplicação e copie o <b>Client ID</b> e o <b>Client Secret</b> (o secret aparece uma vez só). Em <i>Conectores</i>, deixe o <b>MeuPluggy</b> ativado.</li>
+        <li>Entre em <b>passport.pluggy.ai</b>, crie sua conta gratuita e conecte seus bancos (a autorização é feita no app de cada banco).</li>
+        <li>Lá, abra <b>Acesso via API</b>: crie um time pessoal, selecione os bancos e toque em <b>Criar acesso</b>. Copie o <b>Client ID</b> e o <b>Client Secret</b> (o secret aparece uma vez só).</li>
         <li>Cole as duas chaves acima e toque em <b>Salvar e testar</b>.</li>
-        <li>Toque em <b>Conectar banco</b> e escolha <b>MeuPluggy</b> na lista. Repita para cada banco.</li>
+        <li>Em <b>Conexões na API</b>, espere aparecer "Disponível na API", copie o <b>itemId</b> de cada banco, cole acima e toque em <b>Adicionar banco</b>.</li>
       </ol>
-      <p class="sub">Já tem o código da conexão (Item ID)? Cole aqui: <input id="pgItem" placeholder="xxxxxxxx-xxxx-…" style="width:260px"> <button class="btn sec" onclick="salvarCred();adicionarItemManual()">Adicionar</button></p>
+      <p class="sub">Alternativa: <button class="btn sec" onclick="salvarCred();conectarBanco()">Conectar pela janela da Pluggy</button> <label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" id="pgTeste"> bancos de teste</label></p>
     </details>
   </div>
   <div class="card">
