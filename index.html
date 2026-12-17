@@ -359,8 +359,12 @@ async function pluggy(caminho, opcoes = {}){
 }
 function proximaPagina(next, base){
   if (!next) return null;
+  next = String(next);
   if (/^https?:/.test(next)) return next.replace(/^https?:\/\/[^/]+/, '');
   if (next.startsWith('/')) return next;
+  const caminho = base.split('?')[0];
+  if (next.startsWith('?')) return caminho + next;             // formato atual: "?accountId=...&after=..."
+  if (/(^|&)after=/.test(next)) return caminho + '?' + next;
   return base + '&after=' + encodeURIComponent(next);
 }
 function tipoInvPluggy(x){
@@ -375,6 +379,19 @@ function tipoInvPluggy(x){
   if (t === 'MUTUAL_FUND') return 'Fundos de investimento';
   if (t === 'SECURITY') return 'Previdência';
   return 'Outros';
+}
+function nomeInstituicao(info, contas){
+  const con = (info.connector && info.connector.name) || '';
+  if (con && !/meu\s*pluggy|passport/i.test(con)) return con;
+  const nomes = contas.map(a => String(a.name || '').split(' - ')[0].trim()).filter(Boolean);
+  if (!nomes.length) return con;
+  const palavras = nomes.map(n => n.split(/\s+/));
+  let comum = [];
+  for (let i = 0; i < palavras[0].length && palavras.every(p => p[i] && p[i].toLowerCase() === palavras[0][i].toLowerCase()); i++) comum.push(palavras[0][i]);
+  let nome = comum.join(' ') || nomes.find((n, i) => contas[i] && contas[i].type === 'BANK') || nomes[0];
+  if (/^nu pagamentos/i.test(nome)) nome = 'Nubank';
+  if (/^ita[uú]/i.test(nome)) nome = 'Itaú';
+  return nome.length > 1 && nome === nome.toLowerCase() ? nome[0].toUpperCase() + nome.slice(1) : nome;
 }
 function nomeContaPluggy(a, item){
   const base = a.marketingName || a.name || item.nome || 'Conta';
@@ -411,22 +428,33 @@ function aplicarTransacoesPluggy(conta, cartao, txs, de, ate){
 }
 async function sincronizarItem(item){
   const info = await pluggy('/items/' + item.id);
-  item.nome = (info.connector && info.connector.name) || item.nome || 'Banco';
+  const contas = await pluggy('/accounts?itemId=' + item.id);
+  item.nome = nomeInstituicao(info, contas.results || []) || item.nome || 'Banco';
   item.status = info.status || '';
   item.execStatus = info.executionStatus || '';
   item.atualizadoEm = info.lastUpdatedAt || '';
   item.consentimentoAte = info.consentExpiresAt || '';
   item.erro = (info.error && (info.error.message || info.error.code)) || '';
   let novas = 0;
-  const contas = await pluggy('/accounts?itemId=' + item.id);
+  const ativos = new Set(D.pluggy.items.map(i => i.id));
   for (const a of contas.results || []){
     const chave = 'pg|' + a.id;
     const cartao = a.type === 'CREDIT';
+    // A mesma conta pode vir em duas conexões (ex.: banco conectado duas vezes). Fica só a primeira.
+    const assin = [a.type, a.name || '', a.number || ''].join('|').toLowerCase();
+    const dona = D.contas.find(c => c.assin === assin && c.chave !== chave && c.itemId !== item.id && ativos.has(c.itemId));
+    if (dona){
+      const minha = D.contas.find(c => c.chave === chave);
+      if (minha){ D.contas = D.contas.filter(c => c !== minha); D.transacoes = D.transacoes.filter(t => t.contaId !== minha.id); }
+      continue;
+    }
     let conta = D.contas.find(c => c.chave === chave);
     if (!conta){
       conta = {id:novoId(), chave, nome:nomeContaPluggy(a, item), tipo: cartao ? 'cartao' : (a.subtype === 'SAVINGS_ACCOUNT' ? 'poupanca' : 'corrente'), instituicao:item.nome, saldo:null, saldoData:'', origem:'pluggy', itemId:item.id};
       D.contas.push(conta);
     }
+    conta.assin = assin;
+    conta.instituicao = item.nome;
     conta.saldo = cartao ? -(Number(a.balance) || 0) : (Number(a.balance) || 0);
     conta.saldoData = hoje();
     if (cartao && a.creditData){ conta.limite = a.creditData.creditLimit ?? null; conta.vencimento = (a.creditData.balanceDueDate || '').slice(0, 10); }
