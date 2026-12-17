@@ -1,0 +1,1368 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Trava de segurança: o navegador só deixa este app conversar com a Pluggy.
+     Qualquer tentativa de enviar dados para outro endereço é bloqueada. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.pluggy.ai; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.pluggy.ai; frame-src https://connect.pluggy.ai https://*.pluggy.ai; img-src 'self' data: blob:; font-src 'self'; media-src 'none'; object-src 'none'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Meu Painel Financeiro</title>
+<meta name="theme-color" content="#257de0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Finanças">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  color-scheme:light;
+  --page:#f9f9f9; --surface:#ffffff; --ink:#191919; --ink2:#666666; --grid:#e7e7e7; --axis:#c2c2c2;
+  --border:rgba(11,11,11,.10); --s1:#257de0; --s2:#f47230; --good:#006c10; --bad:#dc3c3d;
+  --accent:#257de0; --hover:rgba(37,125,224,.08);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    color-scheme:dark;
+    --page:#0b0b0b; --surface:#191919; --ink:#efefef; --ink2:#9c9c9c; --grid:#303030; --axis:#474747;
+    --border:rgba(255,255,255,.10); --s1:#338ced; --s2:#e76624; --good:#53c556; --bad:#eb6263;
+    --accent:#338ced; --hover:rgba(51,140,237,.14);
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--page);color:var(--ink);font-size:14px;-webkit-text-size-adjust:100%}
+header{background:var(--surface);border-bottom:1px solid var(--border);padding:10px 24px;padding-top:max(10px,env(safe-area-inset-top));display:flex;align-items:center;gap:16px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+header h1{font-size:17px;margin:0;font-weight:600}
+nav{display:flex;gap:2px;flex-wrap:wrap}
+nav button{background:none;border:0;padding:8px 12px;border-radius:6px;color:var(--ink2);font:inherit;cursor:pointer}
+nav button:hover{color:var(--ink)}
+nav button.ativo{background:var(--hover);color:var(--ink);font-weight:600}
+nav .curto{display:none}
+.direita{margin-left:auto;display:flex;align-items:center;gap:10px}
+#sync{background:none;border:1px solid var(--grid);border-radius:16px;padding:4px 10px;color:var(--ink2);font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}
+#sync.erro{color:var(--bad);border-color:var(--bad)}
+#sync .gira{display:inline-block}
+#sync.rodando .gira{animation:gira 1s linear infinite}
+@keyframes gira{to{transform:rotate(360deg)}}
+main{max-width:1180px;margin:0 auto;padding:24px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px 20px;margin-bottom:16px}
+.card h2{font-size:15px;margin:0 0 4px;font-weight:600}
+.sub{color:var(--ink2);font-size:13px;margin:0 0 12px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;margin-bottom:16px}
+.tile{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+.tile .rot{color:var(--ink2);font-size:12.5px}
+.tile .val{font-size:21px;font-weight:600;margin-top:4px;white-space:nowrap}
+.tile.destaque .val{font-size:25px}
+.pos{color:var(--good)} .neg{color:var(--bad)}
+.grid2{display:grid;grid-template-columns:3fr 2fr;gap:16px}
+.tabela{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--grid);vertical-align:middle}
+th{color:var(--ink2);font-weight:500;font-size:12.5px}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tfoot td{font-weight:600;border-bottom:0}
+input,select,button{font:inherit;color:inherit}
+input,select{background:var(--surface);border:1px solid var(--axis);border-radius:6px;padding:6px 8px;max-width:100%}
+input.num{text-align:right;width:130px}
+button.btn{background:var(--accent);color:#fff;border:1px solid var(--accent);border-radius:6px;padding:7px 14px;cursor:pointer;font-weight:500}
+button.btn:disabled{opacity:.5;cursor:default}
+button.sec{background:none;color:var(--ink);border:1px solid var(--axis)}
+button.perigo{background:none;color:var(--bad);border:1px solid var(--bad)}
+button.x{background:none;border:0;color:var(--ink2);cursor:pointer;font-size:18px;padding:2px 8px;border-radius:4px}
+button.x:hover{color:var(--bad);background:var(--hover)}
+.linha{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.linha label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--ink2)}
+.vazio{color:var(--ink2);padding:24px 0;text-align:center}
+.legenda{display:flex;gap:16px;color:var(--ink2);font-size:12.5px;margin-bottom:6px}
+.legenda i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+#tip{position:fixed;pointer-events:none;background:var(--surface);border:1px solid var(--border);box-shadow:0 4px 16px rgba(0,0,0,.14);border-radius:8px;padding:8px 10px;font-size:12.5px;display:none;z-index:20;min-width:170px}
+#tip .t{font-weight:600;margin-bottom:4px}
+#tip .r{display:flex;justify-content:space-between;gap:16px;font-variant-numeric:tabular-nums}
+#tip .r i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px}
+.barras-h .row{display:grid;grid-template-columns:140px 1fr 120px;gap:10px;align-items:center;padding:4px;border-radius:4px}
+.barras-h .row.click{cursor:pointer}
+.barras-h .row:hover{background:var(--hover)}
+.barras-h .bar{height:14px;background:var(--s1);border-radius:0 4px 4px 0;min-width:2px}
+.barras-h .lab{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.barras-h .v{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink2);font-size:13px;white-space:nowrap}
+.msg{padding:10px 12px;border-radius:8px;background:var(--hover);margin-bottom:12px;white-space:pre-line}
+.msg.erro{background:rgba(220,60,61,.10)}
+.drop{border:2px dashed var(--axis);border-radius:10px;padding:28px;text-align:center;color:var(--ink2)}
+.drop.sobre{border-color:var(--accent);background:var(--hover)}
+details summary{cursor:pointer;color:var(--ink2);font-size:13px;margin-top:10px}
+.tag{font-size:11.5px;color:var(--ink2);border:1px solid var(--grid);border-radius:10px;padding:1px 7px;white-space:nowrap}
+.tag.auto{color:var(--accent);border-color:var(--accent)}
+td select{padding:3px 6px;max-width:180px}
+td input{padding:4px 6px}
+.muted{color:var(--ink2)}
+.preview td,.preview th{font-size:12.5px;padding:4px 6px}
+ol.passos li{margin-bottom:6px}
+.desc-m{display:none;font-size:12px;color:var(--ink2)}
+/* ---------- Celular ---------- */
+@media (max-width: 760px){
+  header{padding:8px 14px;padding-top:max(8px,env(safe-area-inset-top));gap:8px}
+  header h1{font-size:16px}
+  nav{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--surface);border-top:1px solid var(--border);display:grid;grid-template-columns:repeat(5,1fr);gap:0;padding:4px 4px max(6px,env(safe-area-inset-bottom))}
+  nav button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;font-size:11.5px}
+  nav button svg{width:22px;height:22px}
+  nav .longo{display:none} nav .curto{display:inline}
+  nav button.ativo{background:none;color:var(--accent)}
+  .direita{width:100%;margin-left:0;justify-content:space-between}
+  main{padding:12px 12px calc(84px + env(safe-area-inset-bottom))}
+  .card{padding:14px 14px;border-radius:12px}
+  .tiles{grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+  .tile{padding:10px 12px}
+  .tile .val{font-size:17px}
+  .tile.destaque{grid-column:1 / -1}
+  .tile.destaque .val{font-size:26px}
+  .grid2{grid-template-columns:1fr;gap:0}
+  .barras-h .row{grid-template-columns:105px 1fr 92px;gap:8px}
+  .barras-h .pct{display:none}
+  .hide-m{display:none}
+  .desc-m{display:block}
+  th,td{padding:7px 4px}
+  td select{max-width:130px;font-size:12.5px}
+  input,select{font-size:16px} /* evita zoom automático no iPhone */
+  td select,td input{font-size:13px}
+  #listaTx table{font-size:13px}
+  #listaTx td select{max-width:92px;padding:3px 2px}
+  #listaTx td.num{padding-left:2px}
+}
+@media (min-width: 761px){ nav svg{display:none} }
+</style>
+</head>
+<body>
+<header>
+  <h1>Meu Painel Financeiro</h1>
+  <nav id="nav"></nav>
+  <div class="direita">
+    <button id="sync" onclick="sincronizar(true)" title="Buscar dados novos nos bancos"></button>
+    <select id="selMes" aria-label="Mês"></select>
+  </div>
+</header>
+<main id="app"></main>
+<div id="tip"></div>
+
+<script>
+/* ============================================================
+   Meu Painel Financeiro
+   - Os dados ficam salvos só neste aparelho (localStorage).
+   - A conexão com os bancos usa a Pluggy (Open Finance): este
+     aparelho fala direto com api.pluggy.ai, sem servidor no meio.
+   ============================================================ */
+const CHAVE = 'painel-financeiro-v1';
+const CHAVE_CRED = 'painel-financeiro-credenciais';
+const PLUGGY = 'https://api.pluggy.ai';
+const PLUGGY_WIDGET = 'https://cdn.pluggy.ai/pluggy-connect/v2.8.0/pluggy-connect.js';
+// "Impressão digital" do widget da Pluggy: se o arquivo for alterado por alguém, o navegador se recusa a rodá-lo.
+const PLUGGY_WIDGET_HASH = 'sha384-aQSYduyVWYaqPztH1PQ94RBBOh2s6ccDcJ8HevSnwdLib0MPESxqTcE9Sh1Gy6F8';
+
+const brl = new Intl.NumberFormat('pt-BR', {style:'currency', currency:'BRL'});
+const fmt = v => brl.format(v || 0);
+const num2 = v => (v ?? 0).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2});
+const MESES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+const MESES_LONGOS = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const nomeMes = m => { const [a,b] = m.split('-'); return MESES[+b-1] + '/' + a.slice(2); };
+const nomeMesLongo = m => { const [a,b] = m.split('-'); return MESES_LONGOS[+b-1] + ' de ' + a; };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9&]+/g, ' ');
+const isoData = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+const hoje = () => isoData(new Date());
+const somaDias = (s, n) => { const [a,m,d] = s.split('-').map(Number); return isoData(new Date(a, m-1, d + n)); };
+const dataBR = s => s ? s.split('-').reverse().join('/') : '';
+const dataCurta = s => s ? s.slice(8,10) + '/' + s.slice(5,7) : '';
+function quando(iso){
+  if (!iso) return 'nunca';
+  const d = new Date(iso), min = (Date.now() - d) / 60000;
+  if (min < 1) return 'agora';
+  if (min < 60) return 'há ' + Math.round(min) + ' min';
+  if (min < 1440) return 'há ' + Math.round(min / 60) + ' h';
+  return d.toLocaleDateString('pt-BR');
+}
+
+const TIPOS_CONTA = {corrente:'Conta corrente', poupanca:'Poupança / conta digital', cartao:'Cartão de crédito'};
+const TIPOS_INV = ['Renda fixa (CDB, LCI, LCA)','Tesouro Direto','Ações','Fundos imobiliários (FII)','Fundos de investimento','Previdência','Criptomoedas','Poupança','Outros'];
+const TIPOS_CAT = {despesa:'Despesa', receita:'Receita', ignorar:'Não conta (transferência)'};
+const BANCOS = {1:'Banco do Brasil',33:'Santander',41:'Banrisul',77:'Inter',102:'XP',104:'Caixa',197:'Stone',208:'BTG Pactual',212:'Banco Original',237:'Bradesco',260:'Nubank',290:'PagBank',323:'Mercado Pago',336:'C6 Bank',341:'Itaú',380:'PicPay',403:'Cora',422:'Safra',655:'Votorantim',735:'Neon',748:'Sicredi',756:'Sicoob'};
+
+const CATEGORIAS_PADRAO = [
+  ['Salário / pró-labore','receita'],['Rendimentos','receita'],['Outras receitas','receita'],
+  ['Mercado','despesa'],['Alimentação fora','despesa'],['Transporte','despesa'],['Moradia e contas','despesa'],
+  ['Saúde','despesa'],['Educação','despesa'],['Assinaturas','despesa'],['Compras','despesa'],['Lazer','despesa'],
+  ['Viagem','despesa'],['Tarifas e impostos','despesa'],['Outros','despesa'],
+  ['Pagamento de fatura','ignorar'],['Aplicações e resgates','ignorar'],['Transferências','ignorar']
+];
+// A ordem importa: a primeira regra que bater define a categoria.
+const REGRAS_PADRAO = {
+  'Pagamento de fatura':['pagamento fatura','pagto fatura','pgto fatura','pag fatura','pagamento de fatura','fatura cartao','pagamento cartao','pagto cartao','pagamento recebido','pagamento efetuado','pag boleto cartao'],
+  'Rendimentos':['rendimento','rend pago','juros sobre capital','dividendo','rend poup'],
+  'Aplicações e resgates':['aplicacao','resgate','aplic ','cdb','rdb','lci','lca','tesouro direto','poupanca','invest facil','corretora'],
+  'Transferências':['mesma titularidade','transf entre contas','transferencia entre contas','entre contas'],
+  'Salário / pró-labore':['salario','pro labore','prolabore','folha pagamento','folha de pagamento','proventos','vencimentos'],
+  'Assinaturas':['netflix','spotify','prime video','amazon prime','disney','hbo','max com','youtube','apple com','google one','globoplay','deezer','paramount','icloud','chatgpt','openai','claude ai','anthropic','microsoft 365','adobe'],
+  'Compras':['mercadolivre','mercado livre','shopee','magalu','magazine luiza','americanas','shein','aliexpress','amazon','renner','riachuelo','c&a','zara','casas bahia','leroy','kabum','centauro','netshoes'],
+  'Alimentação fora':['ifood','restaurante','lanchonete','padaria','pizzar','burger','mcdonald',' bk ','subway','rappi','churrasc',' bar ','sushi','cafeteria','starbucks','outback','lanches'],
+  'Mercado':['supermerc','atacad','assai','carrefour','zaffari',' big ','hortifruti','sacolao','pao de acucar',' extra ','bistek','nacional super','mercado','fruteira','acougue'],
+  'Transporte':['uber',' 99 ','99app','99 tecnologia','99pop','posto','combust','shell','ipiranga','petrobras','br mania','estacion','pedagio','sem parar','conectcar','veloe','detran','ipva','mecanica','oficina'],
+  'Moradia e contas':['aluguel','condominio','energia',' ceee ',' rge ','cpfl','enel','cemig','copel',' light ','celesc','equatorial','agua','corsan','sabesp','dmae','copasa','sanepar','internet',' vivo ',' claro ',' tim ',' oi ','net servicos',' gas ','iptu'],
+  'Saúde':['farmacia','drogaria','panvel','droga raia','drogaraia','drogasil','pague menos','unimed','hospital','clinica','laborat','odonto','dentist','medic','psicolog','academia','smartfit','smart fit','gympass','wellhub'],
+  'Educação':['escola','colegio','faculdade','universidade','curso','udemy','alura','livraria','mensalidade'],
+  'Lazer':['cinema','ingresso','sympla','steam','playstation','xbox','teatro','eventim','parque'],
+  'Viagem':['hotel','booking','airbnb','latam','gol linhas','azul linhas','decolar','123milhas','passagem','hostel'],
+  'Tarifas e impostos':['tarifa','anuidade','iof','juros','multa','encargo','cesta de servicos','das simples','das mei','darf','imposto','seguro']
+};
+// Categorias que a própria Pluggy informa (em inglês) -> categorias do painel. A ordem importa.
+const MAPA_PLUGGY = [
+  [/credit card payment/, 'Pagamento de fatura'],
+  [/same person/, 'Transferências'],
+  [/proceeds|dividend|interests? received|yield/, 'Rendimentos'],
+  [/salary|wage|payroll|retirement|pension/, 'Salário / pró-labore'],
+  [/investment/, 'Aplicações e resgates'],
+  [/groceries|supermarket/, 'Mercado'],
+  [/eating out|food delivery|restaurant|\bbars?\b|coffee/, 'Alimentação fora'],
+  [/taxi|ride.?hailing|gas station|parking|toll|public transport|vehicle|automotive|transport|car rental|fuel/, 'Transporte'],
+  [/\brent\b|housing|electricity|water|utilities|internet|telecom|mobile|\bgas\b|condo/, 'Moradia e contas'],
+  [/pharmacy|health|hospital|dentist|gym|fitness|wellness|medical|clinic/, 'Saúde'],
+  [/education|school|university|course|book/, 'Educação'],
+  [/streaming|digital service|software|subscription/, 'Assinaturas'],
+  [/shopping|clothing|electronics|department store|online/, 'Compras'],
+  [/leisure|entertainment|game|cinema|sport|ticket|culture/, 'Lazer'],
+  [/travel|accommodation|airport|airline|hotel|tourism|mileage/, 'Viagem'],
+  [/\btax|bank fee|\bfees?\b|interests charged|late payment|insurance|iof/, 'Tarifas e impostos']
+];
+
+/* ---------------- Estado ---------------- */
+function dadosVazios(){
+  return {
+    contas:[], transacoes:[], investimentos:[],
+    categorias: CATEGORIAS_PADRAO.map(([nome,tipo]) => ({nome, tipo})),
+    regras: Object.entries(REGRAS_PADRAO).flatMap(([cat, ts]) => ts.map(t => ({termo:t, categoria:cat}))),
+    pluggy: {items:[], ultimaSync:null, erro:''}
+  };
+}
+function carregar(){
+  try {
+    const d = JSON.parse(localStorage.getItem(CHAVE));
+    if (d && Array.isArray(d.contas)){ const v = dadosVazios(); const r = Object.assign(v, d); r.pluggy = Object.assign(v.pluggy, d.pluggy || {}); return r; }
+  } catch(e) {}
+  return dadosVazios();
+}
+function salvar(){
+  try { localStorage.setItem(CHAVE, JSON.stringify(D)); }
+  catch(e){ alert('Não foi possível salvar os dados neste aparelho: ' + e.message + '\nFaça um backup em Ajustes.'); }
+}
+const lerCred = () => { try { return JSON.parse(localStorage.getItem(CHAVE_CRED)) || {}; } catch(e){ return {}; } };
+const gravarCred = c => localStorage.setItem(CHAVE_CRED, JSON.stringify(c));
+
+let D = carregar();
+let aba = 'visao';
+let mesSel = null;
+let F = {mes:null, conta:'', cat:'', busca:''};
+let filaCSV = [];
+let mensagens = [];
+let sincronizando = false;
+
+const contaPorId = id => D.contas.find(c => c.id === id);
+const tipoCat = nome => (D.categorias.find(c => c.nome === nome) || {tipo:'despesa'}).tipo;
+const existeCat = nome => D.categorias.some(c => c.nome === nome);
+
+/* ---------------- Categorização ---------------- */
+function bateRegra(d, r){ const t = norm(r.termo).replace(/\s+/g, ' '); return t.trim() && d.includes(t); }
+function categorizar(desc, valor, conta, catPluggy){
+  const d = ' ' + norm(desc).replace(/\s+/g, ' ').trim() + ' ';
+  for (const r of D.regras) if (r.usuario && bateRegra(d, r)) return r.categoria;
+  if (catPluggy){
+    const c = String(catPluggy).toLowerCase();
+    for (const [re, cat] of MAPA_PLUGGY) if (re.test(c) && existeCat(cat)) return cat;
+  }
+  for (const r of D.regras) if (!r.usuario && bateRegra(d, r)) return r.categoria;
+  if (valor > 0) return (conta && conta.tipo === 'cartao') ? 'Outros' : 'Outras receitas';
+  return 'Outros';
+}
+function reaplicarRegras(){
+  for (const t of D.transacoes) if (!t.manual) t.categoria = categorizar(t.descricao, t.valor, contaPorId(t.contaId), t.pluggyCat);
+}
+const GENERICAS = new Set(['compra','compras','pix','pag','pagto','pgto','pagamento','cartao','debito','credito','enviado','enviada','recebido','recebida','transferencia','transf','ted','doc','com','para','de','da','do','no','na','em','elo','visa','master','mastercard','parcela','parc','loja','ltda','me','sa','eireli','www','br']);
+function sugestaoTermo(desc){
+  return norm(desc).split(' ').filter(w => w.length >= 3 && !/\d/.test(w) && !GENERICAS.has(w)).slice(0, 2).join(' ');
+}
+
+/* ---------------- Números e datas ---------------- */
+function parseNum(s){
+  s = String(s ?? '').trim().replace(/R\$|\s/g, '');
+  if (!s) return NaN;
+  let neg = false;
+  if (/^\(.*\)$/.test(s)){ neg = true; s = s.slice(1, -1); }
+  if (/-$/.test(s)){ neg = true; s = s.slice(0, -1); }
+  if (/^[DC]$/i.test(s.slice(-1)) && /\d/.test(s)){ if (/D$/i.test(s)) neg = true; s = s.slice(0, -1); }
+  if (s.includes(',') && s.includes('.')){
+    s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+  } else if (s.includes(',')) s = s.replace(',', '.');
+  else if ((s.match(/\./g) || []).length > 1) s = s.replace(/\./g, '');
+  const n = parseFloat(s);
+  if (isNaN(n)) return NaN;
+  return neg ? -Math.abs(n) : n;
+}
+function parseData(s){
+  s = String(s || '').trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return m[1] + '-' + m[2].padStart(2,'0') + '-' + m[3].padStart(2,'0');
+  m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/);
+  if (m){
+    let a = m[3]; if (a.length === 2) a = '20' + a;
+    const mes = +m[2], dia = +m[1];
+    if (mes < 1 || mes > 12 || dia < 1 || dia > 31) return '';
+    return a + '-' + String(mes).padStart(2,'0') + '-' + String(dia).padStart(2,'0');
+  }
+  m = s.match(/^(\d{4})(\d{2})(\d{2})/);
+  if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  return '';
+}
+const decodeEnt = s => s.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'");
+
+/* ============================================================
+   Pluggy (Open Finance)
+   ============================================================ */
+let chaveApi = {valor:null, expira:0};
+async function obterApiKey(){
+  if (chaveApi.valor && Date.now() < chaveApi.expira) return chaveApi.valor;
+  const c = lerCred();
+  if (!c.clientId || !c.clientSecret) throw new Error('Informe o Client ID e o Client Secret da Pluggy em Ajustes.');
+  let r;
+  try {
+    r = await fetch(PLUGGY + '/auth', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({clientId:c.clientId.trim(), clientSecret:c.clientSecret.trim()})});
+  } catch(e){ throw new Error('Sem conexão com a internet (ou a Pluggy está fora do ar).'); }
+  if (!r.ok){
+    let j = {}; try { j = await r.json(); } catch(e){}
+    if (j.codeDescription === 'CLIENT_SECRET_EXPIRED') throw new Error('O Client Secret da Pluggy expirou (eles valem 180 dias). Gere um novo no site da Pluggy e cole em Ajustes.');
+    if (r.status === 401 || r.status === 403) throw new Error('A Pluggy recusou o Client ID / Client Secret. Confira se foram copiados certinho em Ajustes.');
+    throw new Error('Pluggy respondeu ' + r.status + ': ' + (j.message || r.statusText));
+  }
+  const j = await r.json();
+  chaveApi = {valor:j.apiKey, expira:Date.now() + 100 * 60 * 1000};
+  return j.apiKey;
+}
+async function pluggy(caminho, opcoes = {}){
+  const key = await obterApiKey();
+  let r;
+  try {
+    r = await fetch(PLUGGY + caminho, Object.assign({}, opcoes, {headers:Object.assign({'X-API-KEY':key, 'Content-Type':'application/json'}, opcoes.headers || {})}));
+  } catch(e){ throw new Error('Sem conexão com a internet.'); }
+  if (!r.ok){
+    let j = {}; try { j = await r.json(); } catch(e){}
+    const e = new Error('Pluggy respondeu ' + r.status + ' em ' + caminho.split('?')[0] + (j.message ? ': ' + j.message : ''));
+    e.status = r.status; throw e;
+  }
+  return r.json();
+}
+function proximaPagina(next, base){
+  if (!next) return null;
+  if (/^https?:/.test(next)) return next.replace(/^https?:\/\/[^/]+/, '');
+  if (next.startsWith('/')) return next;
+  return base + '&after=' + encodeURIComponent(next);
+}
+function tipoInvPluggy(x){
+  const t = String(x.type || '').toUpperCase(), s = String(x.subtype || '').toUpperCase();
+  if (/TREASURY|TESOURO/.test(s)) return 'Tesouro Direto';
+  if (/REAL_ESTATE|FII/.test(s)) return 'Fundos imobiliários (FII)';
+  if (/PGBL|VGBL|PENSION|RETIREMENT/.test(s)) return 'Previdência';
+  if (/CRYPTO/.test(s) || /CRYPTO/.test(t)) return 'Criptomoedas';
+  if (/SAVINGS|POUPANCA/.test(s)) return 'Poupança';
+  if (t === 'FIXED_INCOME') return 'Renda fixa (CDB, LCI, LCA)';
+  if (t === 'EQUITY' || t === 'ETF') return 'Ações';
+  if (t === 'MUTUAL_FUND') return 'Fundos de investimento';
+  if (t === 'SECURITY') return 'Previdência';
+  return 'Outros';
+}
+function nomeContaPluggy(a, item){
+  const base = a.marketingName || a.name || item.nome || 'Conta';
+  const fim = String(a.number || '').replace(/\D/g, '').slice(-4);
+  return base + (a.type === 'CREDIT' && !/cart/i.test(base) ? ' – cartão' : '') + (fim ? ' ••' + fim : '');
+}
+function aplicarTransacoesPluggy(conta, cartao, txs, de, ate){
+  const existentes = new Map(D.transacoes.filter(t => t.contaId === conta.id && t.id.startsWith('pg|')).map(t => [t.id, t]));
+  const vistos = new Set();
+  let novas = 0;
+  for (const x of txs){
+    const id = 'pg|' + x.id;
+    if (vistos.has(id)) continue;
+    vistos.add(id);
+    let valor = Number(x.amount) || 0;
+    if (cartao) valor = -valor;           // Pluggy: compra no cartão vem positiva
+    if (conta.inverter) valor = -valor;
+    valor = Math.round(valor * 100) / 100;
+    const data = String(x.date || '').slice(0, 10);
+    const desc = String(x.description || x.descriptionRaw || 'Sem descrição').replace(/\s+/g, ' ').trim();
+    const parc = x.creditCardMetadata && x.creditCardMetadata.totalInstallments > 1 ? ` (${x.creditCardMetadata.installmentNumber}/${x.creditCardMetadata.totalInstallments})` : '';
+    const t = existentes.get(id);
+    if (t){
+      Object.assign(t, {data, descricao:desc + parc, valor, pluggyCat:x.category || '', pendente:x.status === 'PENDING'});
+      if (!t.manual) t.categoria = categorizar(t.descricao, valor, conta, t.pluggyCat);
+    } else {
+      D.transacoes.push({id, contaId:conta.id, data, descricao:desc + parc, valor, categoria:categorizar(desc, valor, conta, x.category), manual:false, pluggyCat:x.category || '', pendente:x.status === 'PENDING'});
+      novas++;
+    }
+  }
+  // Lançamentos que sumiram na Pluggy dentro do período buscado (ex.: pendente que virou definitivo com outro código)
+  D.transacoes = D.transacoes.filter(t => !(t.contaId === conta.id && t.id.startsWith('pg|') && t.data >= de && t.data <= ate && !vistos.has(t.id)));
+  return novas;
+}
+async function sincronizarItem(item){
+  const info = await pluggy('/items/' + item.id);
+  item.nome = (info.connector && info.connector.name) || item.nome || 'Banco';
+  item.status = info.status || '';
+  item.execStatus = info.executionStatus || '';
+  item.atualizadoEm = info.lastUpdatedAt || '';
+  item.consentimentoAte = info.consentExpiresAt || '';
+  item.erro = (info.error && (info.error.message || info.error.code)) || '';
+  let novas = 0;
+  const contas = await pluggy('/accounts?itemId=' + item.id);
+  for (const a of contas.results || []){
+    const chave = 'pg|' + a.id;
+    const cartao = a.type === 'CREDIT';
+    let conta = D.contas.find(c => c.chave === chave);
+    if (!conta){
+      conta = {id:novoId(), chave, nome:nomeContaPluggy(a, item), tipo: cartao ? 'cartao' : (a.subtype === 'SAVINGS_ACCOUNT' ? 'poupanca' : 'corrente'), instituicao:item.nome, saldo:null, saldoData:'', origem:'pluggy', itemId:item.id};
+      D.contas.push(conta);
+    }
+    conta.saldo = cartao ? -(Number(a.balance) || 0) : (Number(a.balance) || 0);
+    conta.saldoData = hoje();
+    if (cartao && a.creditData){ conta.limite = a.creditData.creditLimit ?? null; conta.vencimento = (a.creditData.balanceDueDate || '').slice(0, 10); }
+    const ate = somaDias(hoje(), 1);
+    const de = conta.ultimaSync ? somaDias(conta.ultimaSync, -20) : somaDias(hoje(), -365);
+    const base = `/v2/transactions?accountId=${a.id}&dateFrom=${de}&dateTo=${ate}`;
+    const txs = [];
+    let url = base;
+    for (let i = 0; url && i < 200; i++){
+      const r = await pluggy(url);
+      txs.push(...(r.results || []));
+      url = proximaPagina(r.next, base);
+    }
+    novas += aplicarTransacoesPluggy(conta, cartao, txs, de, ate);
+    conta.ultimaSync = hoje();
+  }
+  try {
+    const inv = await pluggy('/investments?itemId=' + item.id + '&pageSize=500');
+    D.investimentos = D.investimentos.filter(i => i.itemId !== item.id);
+    for (const x of inv.results || []){
+      if (x.status === 'TOTAL_WITHDRAWAL') continue;
+      D.investimentos.push({id:'pg|' + x.id, nome:x.name || x.code || 'Investimento', tipo:tipoInvPluggy(x), instituicao:item.nome, valor:Number(x.balance ?? x.amount ?? x.value) || 0, data:String(x.date || '').slice(0, 10) || hoje(), itemId:item.id, origem:'pluggy'});
+    }
+  } catch(e){ /* investimentos não disponíveis para esta conexão */ }
+  return novas;
+}
+async function sincronizar(manual){
+  if (sincronizando) return;
+  const c = lerCred();
+  if (!c.clientId || !c.clientSecret || !D.pluggy.items.length){
+    if (manual){ aba = 'ajustes'; render(); }
+    return;
+  }
+  if (!navigator.onLine){ if (manual) alert('Sem internet agora. Os dados mostrados são os da última atualização.'); return; }
+  sincronizando = true; desenharSync();
+  let novas = 0; const erros = [];
+  for (const item of D.pluggy.items){
+    try { novas += await sincronizarItem(item); }
+    catch(e){ item.erro = e.message; erros.push((item.nome || 'Conexão') + ': ' + e.message); if (/Client|internet/.test(e.message)) break; }
+  }
+  D.pluggy.ultimaSync = new Date().toISOString();
+  D.pluggy.erro = erros.join('\n');
+  salvar();
+  sincronizando = false;
+  if (manual && !erros.length) mostrarAviso(novas ? `${novas} lançamento(s) novo(s).` : 'Tudo em dia.');
+  ajustarMes(); render();
+}
+function carregarScript(src){
+  return new Promise((ok, falha) => {
+    if (window.PluggyConnect) return ok();
+    const s = document.createElement('script'); s.src = src; s.integrity = PLUGGY_WIDGET_HASH; s.crossOrigin = 'anonymous'; s.referrerPolicy = 'no-referrer';
+    s.onload = ok; s.onerror = () => falha(new Error('Não consegui carregar a janela de conexão da Pluggy. Verifique a internet. Se a internet estiver ok, a Pluggy pode ter mudado o arquivo dela: me avise para atualizar o app.'));
+    document.head.appendChild(s);
+  });
+}
+async function conectarBanco(){
+  try {
+    const key = await obterApiKey();
+    const r = await fetch(PLUGGY + '/connect_token', {method:'POST', headers:{'X-API-KEY':key, 'Content-Type':'application/json'}, body:'{}'});
+    if (!r.ok) throw new Error('Não consegui abrir a conexão (Pluggy ' + r.status + ').');
+    const {accessToken} = await r.json();
+    await carregarScript(PLUGGY_WIDGET);
+    const teste = document.getElementById('pgTeste');
+    const pc = new window.PluggyConnect({
+      connectToken: accessToken,
+      includeSandbox: !!(teste && teste.checked),
+      onSuccess: dados => {
+        const item = dados && dados.item;
+        if (!item || !item.id) return;
+        if (!D.pluggy.items.some(i => i.id === item.id)) D.pluggy.items.push({id:item.id, nome:(item.connector && item.connector.name) || 'Banco'});
+        salvar(); mensagens.push('Banco conectado! Buscando os dados…'); render();
+        setTimeout(() => sincronizar(true), 1500);
+      },
+      onError: e => { mensagens.push('A conexão não foi concluída: ' + ((e && (e.message || (e.data && e.data.message))) || 'erro desconhecido')); render(); }
+    });
+    pc.init();
+  } catch(e){ alert(e.message); }
+}
+function adicionarItemManual(){
+  const v = document.getElementById('pgItem').value.trim();
+  if (!/^[0-9a-f-]{36}$/i.test(v)){ alert('O Item ID é um código longo, no formato xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx.'); return; }
+  if (!D.pluggy.items.some(i => i.id === v)) D.pluggy.items.push({id:v, nome:'Banco'});
+  salvar(); sincronizar(true);
+}
+function removerItem(id){
+  const item = D.pluggy.items.find(i => i.id === id);
+  if (!confirm(`Remover a conexão "${item.nome}" deste aplicativo, junto com as contas, lançamentos e investimentos que vieram dela?\n\n(Para cancelar de vez a autorização, use também o app do seu banco ou o Meu Pluggy.)`)) return;
+  const contas = new Set(D.contas.filter(c => c.itemId === id).map(c => c.id));
+  D.contas = D.contas.filter(c => !contas.has(c.id));
+  D.transacoes = D.transacoes.filter(t => !contas.has(t.contaId));
+  D.investimentos = D.investimentos.filter(i => i.itemId !== id);
+  D.pluggy.items = D.pluggy.items.filter(i => i.id !== id);
+  salvar(); ajustarMes(); render();
+}
+function salvarCred(){
+  const clientId = document.getElementById('pgId').value.trim(), clientSecret = document.getElementById('pgSecret').value.trim();
+  const atual = lerCred();
+  gravarCred({clientId, clientSecret: clientSecret || atual.clientSecret || ''});
+  chaveApi = {valor:null, expira:0};
+}
+async function testarCred(){
+  salvarCred();
+  try { await obterApiKey(); mensagens.push('Chaves da Pluggy funcionando.'); }
+  catch(e){ mensagens.push(e.message); }
+  render();
+}
+let avisoTimer;
+function mostrarAviso(txt){
+  const b = document.getElementById('sync'); if (!b) return;
+  b.textContent = txt; clearTimeout(avisoTimer); avisoTimer = setTimeout(desenharSync, 2500);
+}
+function desenharSync(){
+  const b = document.getElementById('sync');
+  const temConexao = D.pluggy.items.length && lerCred().clientId;
+  b.classList.toggle('rodando', sincronizando);
+  b.classList.toggle('erro', !sincronizando && !!D.pluggy.erro);
+  if (!temConexao){ b.style.display = 'none'; return; }
+  b.style.display = '';
+  b.innerHTML = sincronizando ? '<span class="gira">⟳</span> Atualizando…' : (D.pluggy.erro ? '⚠ Erro ao atualizar' : '<span class="gira">⟳</span> ' + quando(D.pluggy.ultimaSync));
+  b.title = D.pluggy.erro || 'Atualizado ' + quando(D.pluggy.ultimaSync) + '. Toque para buscar de novo.';
+}
+
+/* ---------------- Importação OFX ---------------- */
+function importarOFX(txt, arquivo){
+  const tag = (src, n) => { const m = src.match(new RegExp('<' + n + '>\\s*([^<\\r\\n]+)', 'i')); return m ? decodeEnt(m[1].trim()) : ''; };
+  const cartao = /<CCSTMTRS>|<CREDITCARDMSGSRSV1>/i.test(txt);
+  const bankid = tag(txt, 'BANKID'), acct = tag(txt, 'ACCTID'), org = tag(txt, 'ORG');
+  const chave = [org, parseInt(bankid, 10) || bankid, acct, cartao ? 'cc' : 'ba'].join('|');
+  let conta = D.contas.find(c => c.chave === chave);
+  const nova = !conta;
+  if (!conta){
+    const banco = BANCOS[parseInt(bankid, 10)] || org || 'Banco';
+    const fim = acct.replace(/\D/g, '').slice(-4);
+    conta = {id:novoId(), chave, nome: banco + (cartao ? ' – cartão' : '') + (fim ? ' ••' + fim : ''), tipo: cartao ? 'cartao' : 'corrente', instituicao: banco, saldo:null, saldoData:''};
+    D.contas.push(conta);
+  }
+  const lb = txt.match(/<LEDGERBAL>([\s\S]*?)(?:<\/LEDGERBAL>|<AVAILBAL>|<\/STMTRS>|<\/CCSTMTRS>|$)/i);
+  if (lb){
+    const v = parseNum(tag(lb[1], 'BALAMT'));
+    const dt = parseData(tag(lb[1], 'DTASOF')) || hoje();
+    if (!isNaN(v) && (!conta.saldoData || dt >= conta.saldoData)){ conta.saldo = cartao ? -Math.abs(v) : v; conta.saldoData = dt; }
+  }
+  const blocos = txt.split(/<STMTTRN>/i).slice(1).map(b => b.split(/<\/STMTTRN>/i)[0]);
+  const lanc = [];
+  for (const b of blocos){
+    const valor = parseNum(tag(b, 'TRNAMT'));
+    const data = parseData(tag(b, 'DTPOSTED'));
+    if (isNaN(valor) || !data) continue;
+    const desc = (tag(b, 'MEMO') || tag(b, 'NAME') || tag(b, 'TRNTYPE') || 'Sem descrição').replace(/\s+/g, ' ');
+    lanc.push({data, desc, valor, fit: tag(b, 'FITID')});
+  }
+  const r = gravarLancamentos(conta, lanc);
+  return `${arquivo} → ${conta.nome}${nova ? ' (conta nova)' : ''}: ${r.novas} lançamento(s) novo(s)` + (r.rep ? `, ${r.rep} já existia(m)` : '') + '.';
+}
+function gravarLancamentos(conta, lanc){
+  const ids = new Set(D.transacoes.map(t => t.id));
+  const cont = {};
+  let novas = 0, rep = 0;
+  for (const l of lanc){
+    const base = conta.id + '|' + l.data + '|' + l.valor.toFixed(2) + '|' + (l.fit || norm(l.desc).trim());
+    cont[base] = (cont[base] || 0) + 1;
+    const id = base + '|' + cont[base];
+    if (ids.has(id)){ rep++; continue; }
+    ids.add(id);
+    D.transacoes.push({id, contaId:conta.id, data:l.data, descricao:l.desc, valor:Math.round(l.valor*100)/100, categoria:categorizar(l.desc, l.valor, conta), manual:false});
+    novas++;
+  }
+  return {novas, rep};
+}
+
+/* ---------------- Importação CSV ---------------- */
+function parseCSV(txt){
+  const primeiras = txt.split(/\r?\n/).slice(0, 15).join('\n');
+  const fora = s => s.replace(/"[^"]*"/g, '');
+  const delim = [';', ',', '\t', '|'].map(c => [c, fora(primeiras).split(c).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const linhas = []; let lin = [], cel = '', aspas = false;
+  for (let i = 0; i < txt.length; i++){
+    const ch = txt[i];
+    if (aspas){
+      if (ch === '"'){ if (txt[i+1] === '"'){ cel += '"'; i++; } else aspas = false; }
+      else cel += ch;
+    } else if (ch === '"') aspas = true;
+    else if (ch === delim){ lin.push(cel); cel = ''; }
+    else if (ch === '\n' || ch === '\r'){
+      if (ch === '\r' && txt[i+1] === '\n') i++;
+      lin.push(cel); cel = '';
+      if (lin.some(c => c.trim() !== '')) linhas.push(lin.map(c => c.trim()));
+      lin = [];
+    } else cel += ch;
+  }
+  lin.push(cel); if (lin.some(c => c.trim() !== '')) linhas.push(lin.map(c => c.trim()));
+  return linhas;
+}
+function prepararCSV(nome, linhas){
+  let hdr = linhas.findIndex(r => r.length >= 2 && r.some(c => /^(data|date|dt\b|dt\.)/i.test(c)));
+  let cab;
+  if (hdr >= 0) cab = linhas[hdr].map((c, i) => c || ('Coluna ' + (i+1)));
+  else {
+    hdr = -1;
+    const n = Math.max(...linhas.slice(0, 10).map(r => r.length));
+    cab = Array.from({length:n}, (_, i) => 'Coluna ' + (i+1));
+  }
+  const corpo = linhas.slice(hdr + 1);
+  const achar = re => cab.findIndex(c => re.test(norm(c)));
+  let cData = achar(/^(data|date|dt)/);
+  let cDesc = achar(/(hist|descri|title|titulo|lancamento|estabelec|memo|detalhe|favorecido)/);
+  let cValor = cab.findIndex(c => /(valor|amount|value|quantia|montante)/.test(norm(c)) && !/saldo|dolar|us/.test(norm(c)));
+  const cDeb = achar(/(debito|saida)/), cCred = achar(/(credito|entrada)/);
+  const amostra = corpo.slice(0, 20);
+  if (cData < 0) cData = cab.findIndex((_, i) => amostra.filter(r => parseData(r[i])).length > amostra.length / 2);
+  if (cValor < 0 && !(cDeb >= 0 && cCred >= 0)){
+    for (let i = cab.length - 1; i >= 0; i--){
+      if (i !== cData && amostra.filter(r => !isNaN(parseNum(r[i]))).length > amostra.length / 2){ cValor = i; break; }
+    }
+  }
+  if (cDesc < 0){
+    let melhor = -1, tam = 0;
+    cab.forEach((_, i) => { if (i === cData || i === cValor) return; const t = amostra.reduce((s, r) => s + (r[i] || '').length, 0); if (t > tam){ tam = t; melhor = i; } });
+    cDesc = melhor;
+  }
+  const ehCartao = /fatura|cartao|card|credit/i.test(norm(nome));
+  return {nome, cab, corpo, m:{
+    conta: 'nova', novoNome: nome.replace(/\.[^.]+$/, ''), novoTipo: ehCartao ? 'cartao' : 'corrente',
+    modo: (cValor < 0 && cDeb >= 0 && cCred >= 0) ? 'dc' : 'valor',
+    cData, cDesc, cValor, cDeb, cCred, inverter: ehCartao
+  }};
+}
+function converterCSV(item){
+  const m = item.m, out = [];
+  for (const r of item.corpo){
+    const data = parseData(r[m.cData]);
+    if (!data) continue;
+    const desc = (r[m.cDesc] || '').replace(/\s+/g, ' ').trim() || 'Sem descrição';
+    if (/^saldo\b/i.test(norm(desc).trim())) continue;
+    let valor;
+    if (m.modo === 'dc'){
+      const d = parseNum(r[m.cDeb]), c = parseNum(r[m.cCred]);
+      if (isNaN(d) && isNaN(c)) continue;
+      valor = (isNaN(c) ? 0 : Math.abs(c)) - (isNaN(d) ? 0 : Math.abs(d));
+    } else {
+      valor = parseNum(r[m.cValor]);
+      if (isNaN(valor)) continue;
+    }
+    if (m.inverter) valor = -valor;
+    if (valor === 0) continue;
+    out.push({data, desc, valor});
+  }
+  return out;
+}
+function confirmarCSV(){
+  const item = filaCSV[0], m = item.m;
+  if (m.cData < 0 || m.cDesc < 0 || (m.modo === 'valor' ? m.cValor < 0 : (m.cDeb < 0 || m.cCred < 0))){ alert('Escolha as colunas de data, descrição e valor.'); return; }
+  const lanc = converterCSV(item);
+  if (!lanc.length){ alert('Nenhum lançamento válido encontrado com essas colunas.'); return; }
+  let conta;
+  if (m.conta === 'nova'){
+    const banco = m.novoNome.trim() || 'Conta';
+    conta = {id:novoId(), chave:'', nome:banco, tipo:m.novoTipo, instituicao:banco, saldo:null, saldoData:''};
+    D.contas.push(conta);
+  } else conta = contaPorId(m.conta);
+  const r = gravarLancamentos(conta, lanc);
+  mensagens.push(`${item.nome} → ${conta.nome}: ${r.novas} lançamento(s) novo(s)` + (r.rep ? `, ${r.rep} já existia(m)` : '') + '.' + (conta.saldo == null ? ' Informe o saldo atual desta conta na aba Contas.' : ''));
+  filaCSV.shift();
+  salvar(); ajustarMes(); render();
+}
+
+/* ---------------- Arquivos ---------------- */
+async function lerArquivo(f){
+  const buf = await f.arrayBuffer();
+  let txt;
+  try { txt = new TextDecoder('utf-8', {fatal:true}).decode(buf); }
+  catch(e){ txt = new TextDecoder('windows-1252').decode(buf); }
+  return txt.replace(/^﻿/, '');
+}
+async function processarArquivos(files){
+  for (const f of files){
+    const nome = f.name;
+    if (/\.pdf$/i.test(nome)){ mensagens.push(`${nome}: PDF não é lido. Baixe o extrato em OFX (ou CSV) no app/site do banco.`); continue; }
+    if (/\.(xlsx|xls)$/i.test(nome)){ mensagens.push(`${nome}: abra no Excel e use "Salvar como → CSV" antes de importar.`); continue; }
+    if (/\.json$/i.test(nome)){ mensagens.push(`${nome}: para restaurar um backup use o botão "Restaurar backup".`); continue; }
+    const txt = await lerArquivo(f);
+    if (/OFXHEADER|<OFX>/i.test(txt)) mensagens.push(importarOFX(txt, nome));
+    else {
+      const linhas = parseCSV(txt);
+      if (linhas.length < 2) mensagens.push(`${nome}: não consegui ler como CSV.`);
+      else filaCSV.push(prepararCSV(nome, linhas));
+    }
+  }
+  salvar(); ajustarMes(); render();
+}
+
+/* ---------------- Cálculos ---------------- */
+function listaMeses(){
+  const s = new Set(D.transacoes.map(t => t.data.slice(0, 7)));
+  s.add(hoje().slice(0, 7));
+  return [...s].filter(m => m <= hoje().slice(0, 7) || D.transacoes.some(t => t.data.startsWith(m))).sort().reverse();
+}
+function ajustarMes(){
+  if (!mesSel || !listaMeses().includes(mesSel)){
+    const atual = hoje().slice(0, 7);
+    const ms = D.transacoes.map(t => t.data.slice(0, 7)).filter(m => m <= atual).sort();
+    mesSel = ms.includes(atual) ? atual : (ms.length ? ms[ms.length-1] : atual);
+  }
+}
+function resumoPorMes(){
+  const r = {};
+  for (const t of D.transacoes){
+    const m = t.data.slice(0, 7);
+    const o = r[m] || (r[m] = {rec:0, desp:0, porCat:{}});
+    const tipo = tipoCat(t.categoria);
+    if (tipo === 'receita') o.rec += t.valor;
+    else if (tipo === 'despesa'){ o.desp -= t.valor; o.porCat[t.categoria] = (o.porCat[t.categoria] || 0) - t.valor; }
+  }
+  return r;
+}
+function mesesAte(m, n){
+  let [a, b] = m.split('-').map(Number); const out = [];
+  for (let i = 0; i < n; i++){ out.unshift(a + '-' + String(b).padStart(2,'0')); b--; if (b === 0){ b = 12; a--; } }
+  return out;
+}
+function totais(){
+  let contas = 0, cartoes = 0, semSaldo = 0;
+  for (const c of D.contas){
+    if (c.saldo == null){ semSaldo++; continue; }
+    if (c.tipo === 'cartao') cartoes += c.saldo; else contas += c.saldo;
+  }
+  const inv = D.investimentos.reduce((s, i) => s + (i.valor || 0), 0);
+  return {contas, cartoes, inv, patrimonio: contas + cartoes + inv, semSaldo};
+}
+
+/* ---------------- Tooltip ---------------- */
+const tip = document.getElementById('tip');
+function mostraTip(e, html){
+  tip.innerHTML = html; tip.style.display = 'block';
+  const r = tip.getBoundingClientRect();
+  let x = e.clientX + 14, y = e.clientY + 14;
+  if (x + r.width > innerWidth - 8) x = Math.max(8, e.clientX - r.width - 14);
+  if (y + r.height > innerHeight - 8) y = Math.max(8, e.clientY - r.height - 14);
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+const escondeTip = () => { tip.style.display = 'none'; };
+document.addEventListener('scroll', escondeTip, {passive:true});
+
+/* ---------------- Gráficos ---------------- */
+function passoBonito(x){ const p = 10 ** Math.floor(Math.log10(x)); const n = x / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p; }
+function compacto(v){
+  const a = Math.abs(v);
+  if (a >= 1e6) return 'R$ ' + (v/1e6).toLocaleString('pt-BR', {maximumFractionDigits:1}) + ' mi';
+  if (a >= 1e3) return 'R$ ' + (v/1e3).toLocaleString('pt-BR', {maximumFractionDigits:1}) + ' mil';
+  return 'R$ ' + v.toLocaleString('pt-BR', {maximumFractionDigits:0});
+}
+function barraV(x, w, yTop, yBase, cor){
+  const h = yBase - yTop; if (h < 0.5) return '';
+  const r = Math.min(4, h, w/2);
+  return `<path d="M${x},${yBase}V${yTop+r}Q${x},${yTop} ${x+r},${yTop}H${x+w-r}Q${x+w},${yTop} ${x+w},${yTop+r}V${yBase}Z" fill="${cor}"/>`;
+}
+function graficoMensal(el, dados){
+  const W = Math.max(280, el.clientWidth), H = W < 500 ? 200 : 250, mL = 62, mR = 4, mT = 10, mB = 26;
+  const max = Math.max(1, ...dados.flatMap(d => [d.rec, d.desp]));
+  const passo = passoBonito(max / 4), topo = Math.ceil(max / passo) * passo;
+  const pw = W - mL - mR, ph = H - mT - mB, gw = pw / dados.length;
+  const bw = Math.max(3, Math.min(20, (gw - 10) / 2));
+  const y = v => mT + ph - (Math.max(0, v) / topo) * ph;
+  let s = `<svg width="${W}" height="${H}" role="img" aria-label="Receitas e despesas por mês">`;
+  for (let v = passo; v <= topo + 1e-9; v += passo)
+    s += `<line x1="${mL}" x2="${W-mR}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${mL-8}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="var(--ink2)">${compacto(v)}</text>`;
+  dados.forEach((d, i) => {
+    const cx = mL + gw*i + gw/2;
+    s += `<rect class="wash" data-i="${i}" x="${mL+gw*i+1}" y="${mT}" width="${gw-2}" height="${ph}" rx="4" fill="transparent"/>`;
+    s += barraV(cx - bw - 1, bw, y(d.rec), y(0), 'var(--s1)') + barraV(cx + 1, bw, y(d.desp), y(0), 'var(--s2)');
+    if (gw >= 34 || (dados.length - 1 - i) % 2 === 0)
+      s += `<text x="${cx}" y="${H-8}" text-anchor="middle" font-size="11" fill="${d.sel ? 'var(--ink)' : 'var(--ink2)'}" font-weight="${d.sel ? 600 : 400}">${nomeMes(d.m)}</text>`;
+  });
+  s += `<line x1="${mL}" x2="${W-mR}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/>`;
+  dados.forEach((d, i) => { s += `<rect class="hit" data-i="${i}" x="${mL+gw*i}" y="${mT}" width="${gw}" height="${ph+mB}" fill="transparent" style="cursor:pointer"/>`; });
+  s += '</svg>';
+  el.innerHTML = s;
+  el.querySelectorAll('.hit').forEach(r => {
+    const i = +r.dataset.i, d = dados[i];
+    const wash = el.querySelector(`.wash[data-i="${i}"]`);
+    const html = () => { const res = d.rec - d.desp; return `<div class="t">${nomeMesLongo(d.m)}</div>
+        <div class="r"><span><i style="background:var(--s1)"></i>Receitas</span><b>${fmt(d.rec)}</b></div>
+        <div class="r"><span><i style="background:var(--s2)"></i>Despesas</span><b>${fmt(d.desp)}</b></div>
+        <div class="r" style="margin-top:4px"><span>Resultado</span><b class="${res >= 0 ? 'pos' : 'neg'}">${fmt(res)}</b></div>`; };
+    r.onmousemove = e => { wash.setAttribute('fill', 'var(--hover)'); mostraTip(e, html() + '<div class="muted" style="margin-top:4px">Clique para ver este mês</div>'); };
+    r.onmouseleave = () => { wash.setAttribute('fill', 'transparent'); escondeTip(); };
+    r.onclick = e => {
+      if (matchMedia('(hover: none)').matches && tip.dataset.i !== String(i)){
+        el.querySelectorAll('.wash').forEach(w => w.setAttribute('fill', 'transparent'));
+        wash.setAttribute('fill', 'var(--hover)'); tip.dataset.i = i;
+        mostraTip(e, html() + '<div class="muted" style="margin-top:4px">Toque de novo para ver este mês</div>'); return;
+      }
+      tip.dataset.i = ''; escondeTip(); mesSel = d.m; render();
+    };
+  });
+}
+function barrasH(itens, opts = {}){
+  if (!itens.length) return `<div class="vazio">${opts.vazio || 'Sem dados.'}</div>`;
+  const max = Math.max(...itens.map(i => i.valor), 1);
+  const total = itens.reduce((s, i) => s + i.valor, 0);
+  return `<div class="barras-h">` + itens.map((it, k) => `
+    <div class="row ${opts.onclick ? 'click' : ''}" data-k="${k}">
+      <span class="lab">${esc(it.nome)}</span>
+      <span><div class="bar" style="width:${Math.max(0.5, it.valor / max * 100)}%"></div></span>
+      <span class="v">${fmt(it.valor)}<span class="pct"> · ${total ? Math.round(it.valor / total * 100) : 0}%</span></span>
+    </div>`).join('') + `</div>`;
+}
+function ligarBarrasH(el, itens, rotulo, onclick){
+  const total = itens.reduce((s, i) => s + i.valor, 0);
+  el.querySelectorAll('.barras-h .row').forEach(r => {
+    const it = itens[+r.dataset.k];
+    r.onmousemove = e => { if (matchMedia('(hover: none)').matches) return; mostraTip(e, `<div class="t">${esc(it.nome)}</div><div class="r"><span>${rotulo}</span><b>${fmt(it.valor)}</b></div><div class="r"><span>Participação</span><b>${(it.valor / total * 100).toLocaleString('pt-BR', {maximumFractionDigits:1})}%</b></div>` + (onclick ? '<div class="muted" style="margin-top:4px">Clique para ver os lançamentos</div>' : '')); };
+    r.onmouseleave = escondeTip;
+    if (onclick) r.onclick = () => { escondeTip(); onclick(it); };
+  });
+}
+
+/* ---------------- Renderização ---------------- */
+const ICONES = {
+  visao:'<path d="M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+  transacoes:'<path d="M4 6h16M4 12h16M4 18h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  contas:'<rect x="3" y="6" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 10h18" stroke="currentColor" stroke-width="1.8"/>',
+  investimentos:'<path d="M4 19l5-6 4 3 7-9M15 7h5v5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  ajustes:'<circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
+};
+const ABAS = [['visao','Visão geral','Início'],['transacoes','Lançamentos','Lançam.'],['contas','Contas e cartões','Contas'],['investimentos','Investimentos','Investir'],['ajustes','Ajustes e importação','Ajustes']];
+function irPara(a){ aba = a; render(); window.scrollTo(0, 0); }
+function render(){
+  escondeTip();
+  const abaNav = aba === 'regras' ? 'ajustes' : aba;
+  document.getElementById('nav').innerHTML = ABAS.map(([k, longo, curto]) => `<button class="${abaNav === k ? 'ativo' : ''}" onclick="irPara('${k}')"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONES[k]}</svg><span class="longo">${longo}</span><span class="curto">${curto}</span>${k === 'ajustes' && filaCSV.length ? ' •' : ''}</button>`).join('');
+  const sel = document.getElementById('selMes');
+  sel.innerHTML = listaMeses().map(m => `<option value="${m}" ${m === mesSel ? 'selected' : ''}>${nomeMesLongo(m)}</option>`).join('');
+  sel.onchange = () => { mesSel = sel.value; F.mes = sel.value; render(); };
+  sel.style.visibility = (aba === 'visao') ? 'visible' : 'hidden';
+  desenharSync();
+  ({visao:renderVisao, transacoes:renderTransacoes, contas:renderContas, investimentos:renderInvestimentos, ajustes:renderAjustes, regras:renderRegras})[aba]();
+}
+
+/* ---- Visão geral ---- */
+function renderVisao(){
+  const app = document.getElementById('app');
+  if (!D.contas.length && !D.investimentos.length){
+    app.innerHTML = `<div class="card">
+      <h2>Bem-vindo(a)! Vamos juntar seu dinheiro em um lugar só.</h2>
+      <p class="sub">Seus dados ficam salvos só neste aparelho. Nada vai para servidores, a não ser a conversa direta com a Pluggy para buscar seus extratos.</p>
+      <ol class="passos">
+        <li><b>Automático:</b> em <b>Ajustes</b>, cole as chaves da Pluggy e conecte seus bancos pelo Open Finance. A partir daí, o app busca os dados novos sempre que você abrir.</li>
+        <li><b>Por arquivo:</b> se preferir (ou para bancos não conectados), importe extratos e faturas em OFX ou CSV, também em <b>Ajustes</b>.</li>
+        <li>Em <b>Investir</b>, cadastre aplicações que não vierem automaticamente.</li>
+      </ol>
+      <div class="linha" style="margin-top:16px">
+        <button class="btn" onclick="irPara('ajustes')">Configurar</button>
+        <button class="btn sec" onclick="carregarExemplo()">Ver com dados de exemplo</button>
+      </div></div>`;
+    return;
+  }
+  const t = totais();
+  const res = resumoPorMes();
+  const atual = res[mesSel] || {rec:0, desp:0, porCat:{}};
+  const resultado = atual.rec - atual.desp;
+  const exemplo = D.contas.some(c => c.exemplo);
+  const ultimos = mesesAte(mesSel, 12).map(m => ({m, rec:(res[m] || {}).rec || 0, desp:(res[m] || {}).desp || 0, sel: m === mesSel}));
+  while (ultimos.length > 3 && !ultimos[0].rec && !ultimos[0].desp) ultimos.shift();
+  const cats = Object.entries(atual.porCat).filter(([, v]) => v > 0.004).map(([nome, valor]) => ({nome, valor})).sort((a, b) => b.valor - a.valor);
+  const cartoes = D.contas.filter(c => c.tipo === 'cartao').map(c => ({c, gasto: -D.transacoes.filter(x => x.contaId === c.id && x.data.startsWith(mesSel) && tipoCat(x.categoria) === 'despesa').reduce((s, x) => s + x.valor, 0)}));
+
+  app.innerHTML = `
+    ${exemplo ? `<div class="msg">Você está vendo <b>dados de exemplo</b>. <a href="#" onclick="removerExemplo();return false">Remover exemplo</a> quando for usar os seus.</div>` : ''}
+    ${D.pluggy.erro ? `<div class="msg erro">Problema na última atualização automática:\n${esc(D.pluggy.erro)}\n<a href="#" onclick="irPara('ajustes');return false">Ver conexões</a></div>` : ''}
+    ${t.semSaldo ? `<div class="msg">${t.semSaldo} conta(s) sem saldo informado: o patrimônio pode estar incompleto. <a href="#" onclick="irPara('contas');return false">Informar saldos</a></div>` : ''}
+    <div class="tiles">
+      <div class="tile destaque"><div class="rot">Patrimônio líquido</div><div class="val">${fmt(t.patrimonio)}</div></div>
+      <div class="tile"><div class="rot">Saldo em contas</div><div class="val">${fmt(t.contas)}</div></div>
+      <div class="tile"><div class="rot">Investimentos</div><div class="val">${fmt(t.inv)}</div></div>
+      <div class="tile"><div class="rot">Cartões (a pagar)</div><div class="val">${fmt(-t.cartoes)}</div></div>
+      <div class="tile"><div class="rot">Sobrou em ${MESES[+mesSel.slice(5)-1]}</div><div class="val ${resultado >= 0 ? 'pos' : 'neg'}">${resultado >= 0 ? '▲ ' : '▼ '}${fmt(resultado)}</div></div>
+    </div>
+    <div class="tiles">
+      <div class="tile"><div class="rot">Receitas em ${nomeMesLongo(mesSel)}</div><div class="val">${fmt(atual.rec)}</div></div>
+      <div class="tile"><div class="rot">Despesas em ${nomeMesLongo(mesSel)}</div><div class="val">${fmt(atual.desp)}</div></div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h2>Para onde foi o dinheiro</h2>
+        <p class="sub">Despesas de ${nomeMesLongo(mesSel)}, por categoria. Toque para ver os lançamentos.</p>
+        <div id="gCats">${barrasH(cats, {vazio:'Nenhuma despesa neste mês.', onclick:true})}</div>
+      </div>
+      <div class="card">
+        <h2>Receitas e despesas por mês</h2>
+        <p class="sub">Pagamento de fatura, transferências entre suas contas e aplicações não entram na conta.</p>
+        <div class="legenda"><span><i style="background:var(--s1)"></i>Receitas</span><span><i style="background:var(--s2)"></i>Despesas</span></div>
+        <div id="gMensal"></div>
+        <details><summary>Ver em tabela</summary>
+          <table><thead><tr><th>Mês</th><th class="num">Receitas</th><th class="num">Despesas</th><th class="num">Resultado</th></tr></thead><tbody>
+          ${ultimos.slice().reverse().map(d => `<tr><td>${nomeMes(d.m)}</td><td class="num">${fmt(d.rec)}</td><td class="num">${fmt(d.desp)}</td><td class="num ${d.rec - d.desp >= 0 ? 'pos' : 'neg'}">${fmt(d.rec - d.desp)}</td></tr>`).join('')}
+          </tbody></table></details>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h2>Contas e cartões</h2>
+        <table><tbody>
+        ${D.contas.map(c => `<tr><td>${esc(c.nome)}<div class="desc-m">${TIPOS_CONTA[c.tipo]}${c.saldoData ? ' · ' + dataBR(c.saldoData) : ''}</div></td><td class="hide-m"><span class="tag">${TIPOS_CONTA[c.tipo]}</span></td>
+          <td class="num ${c.saldo < 0 ? 'neg' : ''}">${c.saldo == null ? '<span class="muted">não informado</span>' : fmt(c.saldo)}</td></tr>`).join('')}
+        <tr><td>Investimentos<div class="desc-m">${D.investimentos.length} aplicação(ões)</div></td><td class="hide-m"><span class="tag">${D.investimentos.length} aplicação(ões)</span></td><td class="num">${fmt(t.inv)}</td></tr>
+        </tbody><tfoot><tr><td>Patrimônio líquido</td><td class="hide-m"></td><td class="num">${fmt(t.patrimonio)}</td></tr></tfoot></table>
+      </div>
+      <div class="card">
+        <h2>Cartões em ${nomeMesLongo(mesSel)}</h2>
+        <p class="sub">Compras feitas no mês (pela data da compra).</p>
+        ${cartoes.length ? `<table><tbody>${cartoes.map(x => `<tr><td>${esc(x.c.nome)}${x.c.vencimento ? `<div class="desc-m" style="display:block">vence ${dataBR(x.c.vencimento)}</div>` : ''}</td><td class="num">${fmt(x.gasto)}</td></tr>`).join('')}</tbody></table>` : '<div class="vazio">Nenhum cartão ainda.</div>'}
+      </div>
+    </div>`;
+  graficoMensal(document.getElementById('gMensal'), ultimos);
+  ligarBarrasH(document.getElementById('gCats'), cats, 'Gasto', it => { F = {mes:mesSel, conta:'', cat:it.nome, busca:''}; irPara('transacoes'); });
+}
+
+/* ---- Lançamentos ---- */
+function opcoesCat(sel, vazio){
+  const grupos = Object.entries(TIPOS_CAT).map(([tipo, rot]) => `<optgroup label="${rot}">` + D.categorias.filter(c => c.tipo === tipo).map(c => `<option ${c.nome === sel ? 'selected' : ''}>${esc(c.nome)}</option>`).join('') + '</optgroup>').join('');
+  return (vazio ? `<option value="">${vazio}</option>` : '') + grupos;
+}
+function renderTransacoes(){
+  if (!F.mes) F.mes = mesSel;
+  const app = document.getElementById('app');
+  app.innerHTML = `<div class="card">
+    <h2>Lançamentos</h2>
+    <p class="sub">Troque a categoria de qualquer lançamento. Você pode criar uma regra para os próximos parecidos.</p>
+    <div class="linha">
+      <select id="fMes"><option value="todos">Todos os meses</option>${listaMeses().map(m => `<option value="${m}" ${m === F.mes ? 'selected' : ''}>${nomeMesLongo(m)}</option>`).join('')}</select>
+      <select id="fConta"><option value="">Todas as contas</option>${D.contas.map(c => `<option value="${c.id}" ${c.id === F.conta ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>
+      <select id="fCat">${opcoesCat(F.cat, 'Todas as categorias')}</select>
+      <input id="fBusca" type="search" placeholder="Buscar descrição…" value="${esc(F.busca)}" style="flex:1;min-width:160px">
+    </div>
+    <div id="listaTx"></div></div>`;
+  if (F.mes === 'todos') document.getElementById('fMes').value = 'todos';
+  document.getElementById('fMes').onchange = e => { F.mes = e.target.value; atualizaListaTx(); };
+  document.getElementById('fConta').onchange = e => { F.conta = e.target.value; atualizaListaTx(); };
+  document.getElementById('fCat').onchange = e => { F.cat = e.target.value; atualizaListaTx(); };
+  document.getElementById('fBusca').oninput = e => { F.busca = e.target.value; atualizaListaTx(); };
+  atualizaListaTx();
+}
+function atualizaListaTx(){
+  const b = norm(F.busca).trim();
+  const lista = D.transacoes.filter(t => (F.mes === 'todos' || t.data.startsWith(F.mes)) && (!F.conta || t.contaId === F.conta) && (!F.cat || t.categoria === F.cat) && (!b || norm(t.descricao).includes(b)))
+    .sort((x, y) => y.data.localeCompare(x.data) || x.descricao.localeCompare(y.descricao));
+  const total = lista.reduce((s, t) => s + t.valor, 0);
+  const LIM = 500;
+  const el = document.getElementById('listaTx');
+  if (!lista.length){ el.innerHTML = '<div class="vazio">Nenhum lançamento com esses filtros.</div>'; return; }
+  const q = id => id.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  el.innerHTML = `<div class="tabela"><table><thead><tr><th>Data</th><th>Descrição</th><th class="hide-m">Conta</th><th>Categoria</th><th class="num">Valor</th><th class="hide-m"></th></tr></thead><tbody>
+    ${lista.slice(0, LIM).map(t => { const c = contaPorId(t.contaId); return `<tr>
+      <td class="num" style="text-align:left">${dataCurta(t.data)}</td>
+      <td>${esc(t.descricao)}${t.pendente ? ' <span class="tag">pendente</span>' : ''}<div class="desc-m">${esc(c ? c.nome : '')}</div></td>
+      <td class="muted hide-m">${esc(c ? c.nome : '')}</td>
+      <td><select onchange="mudaCat('${q(t.id)}', this)">${opcoesCat(t.categoria)}</select></td>
+      <td class="num ${t.valor < 0 ? '' : 'pos'}">${fmt(t.valor)}</td>
+      <td class="hide-m"><button class="x" title="Excluir lançamento" onclick="excluirTx('${q(t.id)}')">×</button></td></tr>`; }).join('')}
+    </tbody><tfoot><tr><td colspan="2">${lista.length} lançamento(s)${lista.length > LIM ? ` (mostrando ${LIM})` : ''}</td><td class="hide-m"></td><td></td><td class="num">${fmt(total)}</td><td class="hide-m"></td></tr></tfoot></table></div>`;
+}
+function mudaCat(id, sel){
+  const t = D.transacoes.find(x => x.id === id); if (!t) return;
+  t.categoria = sel.value; t.manual = true; salvar();
+  const termo = prompt(`Categoria alterada para "${sel.value}".\n\nQuer classificar assim, automaticamente, os lançamentos parecidos (atuais e futuros)? Confirme a palavra-chave que deve aparecer na descrição, ou toque em Cancelar.`, sugestaoTermo(t.descricao));
+  if (termo && termo.trim()){
+    D.regras.unshift({termo:termo.trim(), categoria:sel.value, usuario:true});
+    reaplicarRegras(); salvar();
+  }
+  atualizaListaTx();
+}
+function excluirTx(id){
+  if (!confirm('Excluir este lançamento?' + (id.startsWith('pg|') ? '\n\nObs.: ele veio do banco e pode voltar na próxima atualização.' : ''))) return;
+  D.transacoes = D.transacoes.filter(t => t.id !== id); salvar(); atualizaListaTx();
+}
+
+/* ---- Contas ---- */
+function renderContas(){
+  const app = document.getElementById('app');
+  const qtd = id => D.transacoes.filter(t => t.contaId === id).length;
+  app.innerHTML = `<div class="card">
+    <h2>Contas e cartões</h2>
+    <p class="sub">Contas conectadas pela Pluggy ou importadas por OFX trazem o saldo sozinhas. Nas demais, digite o saldo atual. Em cartões, informe o valor que você deve (fatura em aberto).</p>
+    ${D.contas.length ? `<div class="tabela"><table><thead><tr><th>Nome</th><th>Tipo</th><th class="num">Saldo / devido</th><th class="num hide-m">Atualizado</th><th class="num hide-m">Lanç.</th><th></th></tr></thead><tbody>
+    ${D.contas.map(c => `<tr>
+      <td><input value="${esc(c.nome)}" onchange="mudaConta('${c.id}','nome',this.value)" style="width:100%;min-width:140px">${c.origem === 'pluggy' ? '<div style="margin-top:3px"><span class="tag auto">automática</span></div>' : ''}</td>
+      <td><select onchange="mudaConta('${c.id}','tipo',this.value)">${Object.entries(TIPOS_CONTA).map(([k, v]) => `<option value="${k}" ${k === c.tipo ? 'selected' : ''}>${v}</option>`).join('')}</select></td>
+      <td class="num">${c.origem === 'pluggy' ? fmt(c.tipo === 'cartao' ? -c.saldo : c.saldo) : `<input class="num" inputmode="decimal" value="${c.saldo == null ? '' : num2(c.tipo === 'cartao' ? -c.saldo : c.saldo)}" placeholder="0,00" onchange="mudaConta('${c.id}','saldo',this.value)">`}</td>
+      <td class="num muted hide-m">${dataBR(c.saldoData)}</td><td class="num hide-m">${qtd(c.id)}</td>
+      <td>${c.origem === 'pluggy' ? `<button class="x" title="Inverter sinal dos lançamentos desta conta" onclick="inverterConta('${c.id}')">±</button>` : `<button class="x" title="Excluir conta" onclick="excluirConta('${c.id}')">×</button>`}</td></tr>`).join('')}
+    </tbody></table></div>` : '<div class="vazio">Nenhuma conta ainda. Conecte um banco ou importe um extrato em Ajustes, ou adicione abaixo.</div>'}
+  </div>
+  <div class="card"><h2>Adicionar conta manualmente</h2>
+    <div class="linha" style="align-items:flex-end">
+      <label>Nome<input id="nNome" placeholder="Ex.: Sicredi conta corrente"></label>
+      <label>Tipo<select id="nTipo">${Object.entries(TIPOS_CONTA).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+      <label>Saldo atual / valor devido<input id="nSaldo" class="num" inputmode="decimal" placeholder="0,00"></label>
+      <button class="btn" onclick="addConta()">Adicionar</button>
+    </div></div>`;
+}
+function mudaConta(id, campo, valor){
+  const c = contaPorId(id); if (!c) return;
+  if (campo === 'saldo'){
+    const v = parseNum(valor);
+    c.saldo = isNaN(v) ? null : (c.tipo === 'cartao' ? -Math.abs(v) : v);
+    c.saldoData = isNaN(v) ? '' : hoje();
+  } else if (campo === 'tipo'){
+    if (c.saldo != null && (c.tipo === 'cartao') !== (valor === 'cartao')) c.saldo = valor === 'cartao' ? -Math.abs(c.saldo) : Math.abs(c.saldo);
+    c.tipo = valor;
+  } else c[campo] = valor;
+  salvar(); renderContas();
+}
+function inverterConta(id){
+  const c = contaPorId(id);
+  if (!confirm(`Inverter o sinal de todos os lançamentos de "${c.nome}"? Use isso só se as compras estiverem aparecendo como receitas.`)) return;
+  c.inverter = !c.inverter;
+  D.transacoes.forEach(t => { if (t.contaId === id){ t.valor = -t.valor; if (!t.manual) t.categoria = categorizar(t.descricao, t.valor, c, t.pluggyCat); } });
+  salvar(); renderContas();
+}
+function addConta(){
+  const nome = document.getElementById('nNome').value.trim();
+  if (!nome){ alert('Dê um nome para a conta.'); return; }
+  const tipo = document.getElementById('nTipo').value, v = parseNum(document.getElementById('nSaldo').value);
+  D.contas.push({id:novoId(), chave:'', nome, tipo, instituicao:nome, saldo: isNaN(v) ? null : (tipo === 'cartao' ? -Math.abs(v) : v), saldoData: isNaN(v) ? '' : hoje()});
+  salvar(); renderContas();
+}
+function excluirConta(id){
+  const c = contaPorId(id);
+  const n = D.transacoes.filter(t => t.contaId === id).length;
+  if (!confirm(`Excluir "${c.nome}" e seus ${n} lançamento(s)? Isso não pode ser desfeito (a não ser por um backup).`)) return;
+  D.contas = D.contas.filter(x => x.id !== id);
+  D.transacoes = D.transacoes.filter(t => t.contaId !== id);
+  salvar(); ajustarMes(); renderContas();
+}
+
+/* ---- Investimentos ---- */
+function renderInvestimentos(){
+  const app = document.getElementById('app');
+  const total = D.investimentos.reduce((s, i) => s + (i.valor || 0), 0);
+  const porTipo = {};
+  D.investimentos.forEach(i => porTipo[i.tipo] = (porTipo[i.tipo] || 0) + (i.valor || 0));
+  const itens = Object.entries(porTipo).map(([nome, valor]) => ({nome, valor})).filter(i => i.valor > 0).sort((a, b) => b.valor - a.valor);
+  app.innerHTML = `
+  <div class="tiles"><div class="tile destaque"><div class="rot">Total investido (valor atual)</div><div class="val">${fmt(total)}</div></div></div>
+  <div class="grid2">
+    <div class="card"><h2>Suas aplicações</h2>
+      <p class="sub">As marcadas como <span class="tag auto">automática</span> vêm da Pluggy. As outras, atualize de vez em quando. A Área do Investidor da B3 mostra tudo o que você tem em todas as corretoras.</p>
+      ${D.investimentos.length ? `<div class="tabela"><table><thead><tr><th>Nome</th><th class="hide-m">Tipo</th><th class="hide-m">Instituição</th><th class="num">Valor atual</th><th></th></tr></thead><tbody>
+      ${D.investimentos.map(i => i.origem === 'pluggy' ? `<tr>
+        <td>${esc(i.nome)}<div class="desc-m">${esc(i.tipo)} · ${esc(i.instituicao || '')}</div></td>
+        <td class="hide-m">${esc(i.tipo)}</td><td class="hide-m">${esc(i.instituicao || '')}</td>
+        <td class="num">${fmt(i.valor)}</td><td><span class="tag auto">automática</span></td></tr>` : `<tr>
+        <td><input value="${esc(i.nome)}" onchange="mudaInv('${i.id}','nome',this.value)" style="min-width:130px"><div class="desc-m">${esc(i.tipo)}</div></td>
+        <td class="hide-m"><select onchange="mudaInv('${i.id}','tipo',this.value)">${TIPOS_INV.map(t => `<option ${t === i.tipo ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
+        <td class="hide-m"><input value="${esc(i.instituicao || '')}" onchange="mudaInv('${i.id}','instituicao',this.value)" style="width:120px"></td>
+        <td class="num"><input class="num" inputmode="decimal" value="${num2(i.valor)}" onchange="mudaInv('${i.id}','valor',this.value)" style="width:110px"><div class="muted" style="font-size:11.5px">${dataBR(i.data)}</div></td>
+        <td><button class="x" title="Excluir" onclick="excluirInv('${i.id}')">×</button></td></tr>`).join('')}
+      </tbody></table></div>` : '<div class="vazio">Nenhuma aplicação cadastrada.</div>'}
+      <h2 style="margin-top:20px">Adicionar aplicação</h2>
+      <div class="linha" style="align-items:flex-end">
+        <label>Nome<input id="iNome" placeholder="Ex.: CDB 110% CDI"></label>
+        <label>Tipo<select id="iTipo">${TIPOS_INV.map(t => `<option>${t}</option>`).join('')}</select></label>
+        <label>Instituição<input id="iInst" placeholder="Ex.: XP" style="width:120px"></label>
+        <label>Valor atual<input id="iValor" class="num" inputmode="decimal" placeholder="0,00"></label>
+        <button class="btn" onclick="addInv()">Adicionar</button>
+      </div>
+    </div>
+    <div class="card"><h2>Divisão por tipo</h2><p class="sub">Quanto do total está em cada tipo de aplicação.</p><div id="gInv">${barrasH(itens, {vazio:'Cadastre aplicações para ver a divisão.'})}</div></div>
+  </div>`;
+  ligarBarrasH(document.getElementById('gInv'), itens, 'Valor');
+}
+function mudaInv(id, campo, valor){
+  const i = D.investimentos.find(x => x.id === id); if (!i) return;
+  if (campo === 'valor'){ const v = parseNum(valor); if (isNaN(v)){ alert('Valor inválido.'); renderInvestimentos(); return; } i.valor = v; i.data = hoje(); }
+  else i[campo] = valor;
+  salvar(); renderInvestimentos();
+}
+function addInv(){
+  const nome = document.getElementById('iNome').value.trim(), v = parseNum(document.getElementById('iValor').value);
+  if (!nome || isNaN(v)){ alert('Preencha o nome e o valor atual.'); return; }
+  D.investimentos.push({id:novoId(), nome, tipo:document.getElementById('iTipo').value, instituicao:document.getElementById('iInst').value.trim(), valor:v, data:hoje()});
+  salvar(); renderInvestimentos();
+}
+function excluirInv(id){
+  if (!confirm('Excluir esta aplicação?')) return;
+  D.investimentos = D.investimentos.filter(i => i.id !== id); salvar(); renderInvestimentos();
+}
+
+/* ---- Ajustes (conexões, importação, backup) ---- */
+const STATUS_ITEM = {UPDATED:'atualizada', UPDATING:'atualizando no banco…', LOGIN_ERROR:'precisa reconectar', OUTDATED:'desatualizada', WAITING_USER_INPUT:'aguardando você'};
+function renderAjustes(){
+  const app = document.getElementById('app');
+  const c = lerCred();
+  app.innerHTML = `
+  ${mensagens.length ? `<div class="msg">${mensagens.map(esc).join('\n')}<div style="margin-top:6px"><a href="#" onclick="mensagens=[];render();return false">Fechar</a></div></div>` : ''}
+  <div id="mapa"></div>
+  <div class="card">
+    <h2>Conexão automática com os bancos (Open Finance)</h2>
+    <p class="sub">Usa a Pluggy. Você autoriza cada banco no app dele, e este aparelho busca os dados novos toda vez que o painel é aberto. As chaves ficam guardadas só neste aparelho e não entram no backup.</p>
+    <div class="linha" style="align-items:flex-end">
+      <label>Client ID<input id="pgId" value="${esc(c.clientId || '')}" autocomplete="off" spellcheck="false" style="width:300px"></label>
+      <label>Client Secret<input id="pgSecret" type="password" placeholder="${c.clientSecret ? '•••••••• (salvo)' : ''}" autocomplete="off" spellcheck="false" style="width:300px"></label>
+      <button class="btn sec" onclick="testarCred()">Salvar e testar</button>
+    </div>
+    ${D.pluggy.items.length ? `<div class="tabela"><table><thead><tr><th>Conexão</th><th>Situação</th><th class="hide-m">Banco atualizou</th><th class="hide-m">Autorização até</th><th></th></tr></thead><tbody>
+      ${D.pluggy.items.map(i => `<tr><td>${esc(i.nome || 'Banco')}<div class="desc-m">${i.atualizadoEm ? 'banco atualizou ' + quando(i.atualizadoEm) : ''}</div></td>
+        <td>${i.erro ? `<span class="neg">⚠ ${esc(i.erro)}</span>` : esc(STATUS_ITEM[i.status] || i.status || 'aguardando 1ª busca')}</td>
+        <td class="hide-m muted">${i.atualizadoEm ? quando(i.atualizadoEm) : ''}</td>
+        <td class="hide-m muted">${i.consentimentoAte ? new Date(i.consentimentoAte).toLocaleDateString('pt-BR') : ''}</td>
+        <td><button class="x" title="Remover conexão" onclick="removerItem('${i.id}')">×</button></td></tr>`).join('')}
+    </tbody></table></div>` : ''}
+    <div class="linha" style="margin-top:12px">
+      <button class="btn" onclick="salvarCred();conectarBanco()">+ Conectar banco</button>
+      ${D.pluggy.items.length ? `<button class="btn sec" onclick="sincronizar(true)" ${sincronizando ? 'disabled' : ''}>Atualizar agora</button>` : ''}
+      <label style="flex-direction:row;align-items:center;gap:6px;color:var(--ink2);font-size:13px"><input type="checkbox" id="pgTeste"> mostrar bancos de teste</label>
+    </div>
+    <details><summary>Como conseguir as chaves e conectar (passo a passo)</summary>
+      <ol class="passos sub" style="margin-top:8px">
+        <li>Crie sua conta em <b>meu.pluggy.ai</b> e conecte lá os seus bancos (a autorização é feita no app de cada banco).</li>
+        <li>Crie uma conta em <b>dashboard.pluggy.ai</b>. Em <i>Aplicações</i>, crie uma aplicação e copie o <b>Client ID</b> e o <b>Client Secret</b> (o secret aparece uma vez só). Em <i>Conectores</i>, deixe o <b>MeuPluggy</b> ativado.</li>
+        <li>Cole as duas chaves acima e toque em <b>Salvar e testar</b>.</li>
+        <li>Toque em <b>Conectar banco</b> e escolha <b>MeuPluggy</b> na lista. Repita para cada banco.</li>
+      </ol>
+      <p class="sub">Já tem o código da conexão (Item ID)? Cole aqui: <input id="pgItem" placeholder="xxxxxxxx-xxxx-…" style="width:260px"> <button class="btn sec" onclick="salvarCred();adicionarItemManual()">Adicionar</button></p>
+    </details>
+  </div>
+  <div class="card">
+    <h2>Importar extratos e faturas por arquivo</h2>
+    <p class="sub">Para bancos não conectados. Formatos: <b>OFX</b> (recomendado) e <b>CSV</b>. Lançamentos repetidos são ignorados. Não importe arquivo de uma conta que já está conectada, senão os lançamentos aparecem em dobro.</p>
+    <div class="drop" id="drop">Arraste os arquivos aqui ou <label style="color:var(--accent);cursor:pointer;text-decoration:underline">escolha os arquivos<input type="file" id="arq" multiple accept=".ofx,.csv,.txt,.pdf,.xls,.xlsx" style="display:none"></label></div>
+    <details><summary>Onde encontro o arquivo OFX no meu banco?</summary>
+      <div class="sub" style="margin-top:8px">Na maioria dos bancos, no <b>internet banking pelo computador</b>: Extrato → escolha o período → Exportar/Salvar → formato <b>OFX</b> (às vezes chamado "Money" ou "Quicken"). Para cartão, abra a fatura e procure "Exportar fatura".</div>
+    </details>
+  </div>
+  <div class="card">
+    <h2>Categorias e regras</h2>
+    <p class="sub">Escolha como os lançamentos são classificados e o que conta como receita, despesa ou transferência.</p>
+    <button class="btn sec" onclick="irPara('regras')">Abrir categorias e regras</button>
+  </div>
+  <div class="card">
+    <h2>Backup e outros aparelhos</h2>
+    <p class="sub">Cada aparelho guarda os próprios dados. As contas conectadas pela Pluggy aparecem em qualquer aparelho em que você colar as chaves. Para levar categorias, regras e dados digitados de um aparelho para outro, baixe o backup em um e restaure no outro. O backup não leva as chaves da Pluggy.</p>
+    <div class="linha">
+      <button class="btn sec" onclick="exportarBackup()">Baixar backup</button>
+      <label style="cursor:pointer;display:inline-block;border:1px solid var(--axis);border-radius:6px;padding:7px 14px;color:var(--ink);font-size:14px;font-weight:500">Restaurar backup<input type="file" accept=".json,application/json" style="display:none" onchange="restaurarBackup(this.files[0])"></label>
+      <button class="btn perigo" onclick="apagarTudo()" style="margin-left:auto">Apagar tudo deste aparelho</button>
+    </div>
+  </div>`;
+  const drop = document.getElementById('drop'), arq = document.getElementById('arq');
+  arq.onchange = () => processarArquivos([...arq.files]);
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('sobre'); };
+  drop.ondragleave = () => drop.classList.remove('sobre');
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('sobre'); processarArquivos([...e.dataTransfer.files]); };
+  renderMapa();
+}
+function renderMapa(){
+  const el = document.getElementById('mapa');
+  if (!el) return;
+  if (!filaCSV.length){ el.innerHTML = ''; return; }
+  const it = filaCSV[0], m = it.m;
+  const colSel = (campo, rot) => `<label>${rot}<select onchange="mudaMapa('${campo}', +this.value)"><option value="-1">—</option>${it.cab.map((c, i) => `<option value="${i}" ${i === m[campo] ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`;
+  let prev = [];
+  try { prev = converterCSV(it); } catch(e) {}
+  el.innerHTML = `<div class="card" style="border-color:var(--accent)">
+    <h2>Confira o arquivo CSV: ${esc(it.nome)}</h2>
+    <p class="sub">Indique em qual conta lançar e quais colunas são data, descrição e valor. ${filaCSV.length > 1 ? `(mais ${filaCSV.length - 1} arquivo(s) na fila)` : ''}</p>
+    <div class="linha" style="align-items:flex-end">
+      <label>Lançar na conta<select onchange="mudaMapa('conta', this.value)"><option value="nova">+ Nova conta…</option>${D.contas.map(c => `<option value="${c.id}" ${c.id === m.conta ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></label>
+      ${m.conta === 'nova' ? `<label>Nome da nova conta<input value="${esc(m.novoNome)}" onchange="mudaMapa('novoNome', this.value)"></label>
+      <label>Tipo<select onchange="mudaMapa('novoTipo', this.value)">${Object.entries(TIPOS_CONTA).map(([k, v]) => `<option value="${k}" ${k === m.novoTipo ? 'selected' : ''}>${v}</option>`).join('')}</select></label>` : ''}
+    </div>
+    <div class="linha" style="align-items:flex-end">
+      ${colSel('cData', 'Coluna da data')}${colSel('cDesc', 'Coluna da descrição')}
+      <label>Valores<select onchange="mudaMapa('modo', this.value)"><option value="valor" ${m.modo === 'valor' ? 'selected' : ''}>Em uma coluna</option><option value="dc" ${m.modo === 'dc' ? 'selected' : ''}>Débito e crédito separados</option></select></label>
+      ${m.modo === 'valor' ? colSel('cValor', 'Coluna do valor') : colSel('cDeb', 'Coluna do débito') + colSel('cCred', 'Coluna do crédito')}
+      <label style="flex-direction:row;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" ${m.inverter ? 'checked' : ''} onchange="mudaMapa('inverter', this.checked)"> Inverter sinal (fatura em que as compras vêm positivas)</label>
+    </div>
+    <p class="sub">Prévia: ${prev.length} lançamento(s) reconhecido(s). Despesas devem aparecer <b>negativas</b>.</p>
+    <div class="tabela"><table class="preview"><thead><tr><th>Data</th><th>Descrição</th><th class="num">Valor</th></tr></thead><tbody>
+      ${prev.slice(0, 6).map(l => `<tr><td>${dataBR(l.data)}</td><td>${esc(l.desc)}</td><td class="num ${l.valor < 0 ? '' : 'pos'}">${fmt(l.valor)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Nada reconhecido ainda. Ajuste as colunas.</td></tr>'}
+    </tbody></table></div>
+    <div class="linha" style="margin-top:12px">
+      <button class="btn" onclick="confirmarCSV()">Importar ${prev.length} lançamento(s)</button>
+      <button class="btn sec" onclick="filaCSV.shift();render()">Pular este arquivo</button>
+    </div></div>`;
+}
+function mudaMapa(campo, valor){
+  const m = filaCSV[0].m; m[campo] = valor;
+  if (campo === 'conta' && valor !== 'nova'){ const c = contaPorId(valor); if (c) m.inverter = c.tipo === 'cartao'; }
+  if (campo === 'novoTipo') m.inverter = valor === 'cartao';
+  renderMapa();
+}
+async function exportarBackup(){
+  const nome = 'backup-painel-financeiro-' + hoje() + '.json';
+  const blob = new Blob([JSON.stringify(D, null, 1)], {type:'application/json'});
+  const arquivo = new File([blob], nome, {type:'application/json'});
+  if (navigator.canShare && navigator.canShare({files:[arquivo]}) && matchMedia('(hover: none)').matches){
+    try { await navigator.share({files:[arquivo], title:nome}); return; } catch(e){ if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = nome;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+async function restaurarBackup(f){
+  if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!Array.isArray(d.contas) || !Array.isArray(d.transacoes)) throw new Error('arquivo não é um backup deste painel');
+    if (!confirm('Substituir todos os dados deste aparelho pelos do backup? (As chaves da Pluggy salvas aqui são mantidas.)')) return;
+    const v = dadosVazios(); D = Object.assign(v, d); D.pluggy = Object.assign(v.pluggy, d.pluggy || {});
+    salvar(); mesSel = null; ajustarMes();
+    mensagens.push('Backup restaurado.'); render();
+    sincronizar(false);
+  } catch(e){ alert('Não foi possível restaurar: ' + e.message); }
+}
+function apagarTudo(){
+  if (!confirm('Apagar TODOS os dados deste aparelho (contas, lançamentos, investimentos, regras e as chaves da Pluggy)? Isso não pode ser desfeito. Faça um backup antes, se quiser.')) return;
+  D = dadosVazios(); salvar(); localStorage.removeItem(CHAVE_CRED); chaveApi = {valor:null, expira:0};
+  mesSel = null; ajustarMes(); filaCSV = []; mensagens = []; irPara('visao');
+}
+
+/* ---- Categorias e regras ---- */
+function renderRegras(){
+  const app = document.getElementById('app');
+  const uso = nome => D.transacoes.filter(t => t.categoria === nome).length;
+  app.innerHTML = `<p><a href="#" onclick="irPara('ajustes');return false">← Ajustes</a></p><div class="grid2">
+  <div class="card"><h2>Regras de classificação</h2>
+    <p class="sub">Se a descrição contém a palavra-chave, o lançamento vai para a categoria. Suas regras (<span class="tag">sua</span>) valem primeiro, depois a categoria informada pelo banco, depois as regras padrão. Lançamentos que você classificou à mão não mudam.</p>
+    <div class="linha" style="align-items:flex-end">
+      <label>Palavra-chave<input id="rTermo" placeholder="Ex.: academia"></label>
+      <label>Categoria<select id="rCat">${opcoesCat('')}</select></label>
+      <button class="btn" onclick="addRegra()">Adicionar regra</button>
+    </div>
+    <div style="max-height:560px;overflow:auto"><table><thead><tr><th>Palavra-chave</th><th>Categoria</th><th></th></tr></thead><tbody>
+    ${D.regras.map((r, k) => `<tr><td>${esc(r.termo)} ${r.usuario ? '<span class="tag">sua</span>' : ''}</td><td><select onchange="D.regras[${k}].categoria=this.value;reaplicarRegras();salvar()">${opcoesCat(r.categoria)}</select></td><td><button class="x" title="Excluir regra" onclick="D.regras.splice(${k},1);reaplicarRegras();salvar();renderRegras()">×</button></td></tr>`).join('')}
+    </tbody></table></div>
+  </div>
+  <div class="card"><h2>Categorias</h2>
+    <p class="sub">"Não conta" serve para dinheiro que só muda de lugar (pagamento de fatura, transferência entre suas contas, aplicações), para não contar o mesmo gasto duas vezes.</p>
+    <div class="tabela"><table><thead><tr><th>Categoria</th><th>Tipo</th><th class="num">Lanç.</th><th></th></tr></thead><tbody>
+    ${D.categorias.map((c, k) => `<tr><td>${esc(c.nome)}</td>
+      <td><select onchange="D.categorias[${k}].tipo=this.value;salvar()">${Object.entries(TIPOS_CAT).map(([t, r]) => `<option value="${t}" ${t === c.tipo ? 'selected' : ''}>${r}</option>`).join('')}</select></td>
+      <td class="num">${uso(c.nome)}</td>
+      <td>${['Outros','Outras receitas'].includes(c.nome) ? '' : `<button class="x" title="Excluir categoria" onclick="excluirCat(${k})">×</button>`}</td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="linha" style="margin-top:12px;align-items:flex-end">
+      <label>Nova categoria<input id="cNome" placeholder="Ex.: Pets"></label>
+      <label>Tipo<select id="cTipo">${Object.entries(TIPOS_CAT).map(([t, r]) => `<option value="${t}">${r}</option>`).join('')}</select></label>
+      <button class="btn" onclick="addCat()">Adicionar</button>
+    </div>
+  </div></div>`;
+}
+function addRegra(){
+  const termo = document.getElementById('rTermo').value.trim();
+  if (!termo) return;
+  D.regras.unshift({termo, categoria:document.getElementById('rCat').value, usuario:true});
+  reaplicarRegras(); salvar(); renderRegras();
+}
+function addCat(){
+  const nome = document.getElementById('cNome').value.trim();
+  if (!nome || D.categorias.some(c => c.nome.toLowerCase() === nome.toLowerCase())) return;
+  D.categorias.push({nome, tipo:document.getElementById('cTipo').value}); salvar(); renderRegras();
+}
+function excluirCat(k){
+  const nome = D.categorias[k].nome;
+  if (!confirm(`Excluir a categoria "${nome}"? Os lançamentos dela voltam a ser classificados pelas regras, e as regras dela são removidas.`)) return;
+  D.categorias.splice(k, 1);
+  D.regras = D.regras.filter(r => r.categoria !== nome);
+  D.transacoes.forEach(t => { if (t.categoria === nome) t.manual = false; });
+  reaplicarRegras(); salvar(); renderRegras();
+}
+
+/* ---------------- Dados de exemplo ---------------- */
+function carregarExemplo(){
+  let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const cc = {id:novoId(), chave:'', nome:'Banco Exemplo – conta', tipo:'corrente', instituicao:'Banco Exemplo', saldo:8420.55, saldoData:hoje(), exemplo:true};
+  const ca = {id:novoId(), chave:'', nome:'Cartão Exemplo', tipo:'cartao', instituicao:'Banco Exemplo', saldo:-2310.40, saldoData:hoje(), exemplo:true};
+  D.contas.push(cc, ca);
+  const agora = new Date(), lanc = new Map([[cc, []], [ca, []]]);
+  for (let k = 5; k >= 0; k--){
+    const base = new Date(agora.getFullYear(), agora.getMonth() - k, 1);
+    const ym = base.getFullYear() + '-' + String(base.getMonth() + 1).padStart(2, '0');
+    const add = (conta, dia, desc, valor) => { const data = ym + '-' + String(dia).padStart(2, '0'); if (data <= hoje()) lanc.get(conta).push({data, desc, valor:Math.round(valor * 100) / 100}); };
+    add(cc, 5, 'SALARIO EMPRESA EXEMPLO LTDA', 7800);
+    if (rnd() < .5) add(cc, 18, 'PIX RECEBIDO SERVICO FREELA', 600 + Math.round(rnd() * 900));
+    add(cc, 3, 'TARIFA CESTA DE SERVICOS', -39.9);
+    add(cc, 8, 'ALUGUEL APARTAMENTO', -2100);
+    add(cc, 12, 'ENERGIA ELETRICA RGE', -(170 + rnd() * 90));
+    add(cc, 14, 'INTERNET VIVO FIBRA', -119.9);
+    add(cc, 10, 'PAGAMENTO FATURA CARTAO', -(1900 + rnd() * 700));
+    add(cc, 6, 'APLICACAO CDB', -800);
+    add(cc, 27, 'RENDIMENTO POUPANCA', 18 + rnd() * 6);
+    for (let i = 0; i < 4; i++) add(ca, 2 + i * 7, 'SUPERMERCADO ZAFFARI', -(140 + rnd() * 300));
+    for (let i = 0; i < 5; i++) add(ca, 1 + i * 5, 'IFOOD *RESTAURANTE', -(35 + rnd() * 60));
+    for (let i = 0; i < 6; i++) add(ca, 2 + i * 4, 'UBER *TRIP', -(14 + rnd() * 30));
+    add(ca, 9, 'POSTO IPIRANGA', -(180 + rnd() * 80));
+    add(ca, 11, 'NETFLIX.COM', -55.9);
+    add(ca, 11, 'SPOTIFY', -21.9);
+    add(ca, 16, 'DROGARIA PANVEL', -(40 + rnd() * 120));
+    if (rnd() < .6) add(ca, 20, 'AMAZON MARKETPLACE', -(80 + rnd() * 300));
+    if (rnd() < .4) add(ca, 22, 'CINEMA SHOPPING', -(50 + rnd() * 40));
+    add(ca, 10, 'PAGAMENTO RECEBIDO', 1900 + rnd() * 700);
+  }
+  for (const [conta, l] of lanc) gravarLancamentos(conta, l);
+  D.investimentos.push(
+    {id:novoId(), nome:'Tesouro Selic 2029', tipo:'Tesouro Direto', instituicao:'Corretora Exemplo', valor:12500, data:hoje(), exemplo:true},
+    {id:novoId(), nome:'CDB 110% CDI', tipo:'Renda fixa (CDB, LCI, LCA)', instituicao:'Banco Exemplo', valor:8000, data:hoje(), exemplo:true},
+    {id:novoId(), nome:'Carteira de ações', tipo:'Ações', instituicao:'Corretora Exemplo', valor:6300, data:hoje(), exemplo:true},
+    {id:novoId(), nome:'Fundos imobiliários', tipo:'Fundos imobiliários (FII)', instituicao:'Corretora Exemplo', valor:4200, data:hoje(), exemplo:true}
+  );
+  salvar(); mesSel = null; ajustarMes(); render();
+}
+function removerExemplo(){
+  const ids = new Set(D.contas.filter(c => c.exemplo).map(c => c.id));
+  D.contas = D.contas.filter(c => !c.exemplo);
+  D.transacoes = D.transacoes.filter(t => !ids.has(t.contaId));
+  D.investimentos = D.investimentos.filter(i => !i.exemplo);
+  salvar(); mesSel = null; ajustarMes(); render();
+}
+
+/* ---------------- Início ---------------- */
+let tRes, larguraAnterior = innerWidth;
+window.addEventListener('resize', () => { clearTimeout(tRes); tRes = setTimeout(() => { if (aba === 'visao' && innerWidth !== larguraAnterior){ larguraAnterior = innerWidth; render(); } }, 150); });
+// Busca dados novos ao abrir e ao voltar para o app (se passou mais de 15 minutos)
+function talvezSincronizar(){
+  const ult = D.pluggy.ultimaSync ? new Date(D.pluggy.ultimaSync).getTime() : 0;
+  if (Date.now() - ult > 15 * 60 * 1000) sincronizar(false);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible'){ desenharSync(); talvezSincronizar(); } });
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1'))
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+ajustarMes();
+render();
+talvezSincronizar();
+</script>
+</body>
+</html>
